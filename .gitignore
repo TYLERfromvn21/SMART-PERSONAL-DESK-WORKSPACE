@@ -1,0 +1,28 @@
+# Secrets (never commit)
+firmware/include/config.h
+.env
+*.env
+
+# PlatformIO
+.pio/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Dashboard: event database generated at runtime
+*.db
+*.db-wal
+*.db-shm
+
+# Generated data / archives
+*.csv
+!tinyml/data/*.csv
+*.zip
+
+# OS
+.DS_Store
+Thumbs.db
