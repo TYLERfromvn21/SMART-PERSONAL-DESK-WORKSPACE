@@ -50,13 +50,13 @@ git config user.name  "Your Name"
 git config user.email "your-github-email@example.com"
 ```
 
-Create your own firmware config (it holds your WiFi password and device token, so it is **not** committed):
+Create your own firmware config from the repository root (it holds your WiFi password and device token, so it is **not** committed):
 
 ```
 # Windows (PowerShell / cmd)
-copy firmware\include\config.example.h firmware\include\config.h
+copy config.example.h firmware\include\config.h
 # macOS / Linux
-cp firmware/include/config.example.h firmware/include/config.h
+cp config.example.h firmware/include/config.h
 ```
 Then edit `firmware/include/config.h`: `WIFI_SSID`, `WIFI_PASS`, `COREIOT_TOKEN`.
 For the Gateway, pass the token through an environment variable instead of writing it into a file:
