@@ -27,6 +27,8 @@ static bool to_bool(JsonVariantConst v) {
   return false;
 }
 
+static uint32_t c8(int v) { return (uint32_t)constrain(v, 0, 255); }
+
 // ---------------- RPC ----------------
 static void handle_rpc(const char* reqId, const uint8_t* payload, unsigned len) {
   JsonDocument doc;
@@ -51,9 +53,9 @@ static void handle_rpc(const char* reqId, const uint8_t* payload, unsigned len) 
     if (p.is<const char*>()) {
       const char* s = p.as<const char*>();
       if (!strcasecmp(s, "auto")) ctrl_set_rgb_auto();
-      else ctrl_set_rgb(strtoul(s[0] == '#' ? s + 1 : s, nullptr, 16));
+      else ctrl_set_rgb((uint32_t)strtoul(s[0] == '#' ? s + 1 : s, nullptr, 16) & 0xFFFFFF);
     } else if (p["r"].is<int>()) {
-      ctrl_set_rgb(((uint32_t)p["r"].as<int>() << 16) | ((uint32_t)p["g"].as<int>() << 8) | (uint32_t)p["b"].as<int>());
+      ctrl_set_rgb((c8(p["r"].as<int>()) << 16) | (c8(p["g"].as<int>()) << 8) | c8(p["b"].as<int>()));
     }
   }
   else if (!strcmp(method, "getState")) { /* chi tra ve state ben duoi */ }
@@ -88,13 +90,16 @@ static bool cloud_connect() {
     LOGF("[MQTT] failed rc=%d\n", mqtt.state());
     return false;
   }
+
+  ota_reset();
+
   mqtt.subscribe("v1/devices/me/rpc/request/+");
   mqtt.subscribe("v1/devices/me/attributes");
   mqtt.subscribe("v1/devices/me/attributes/response/+");
   mqtt.subscribe("v2/fw/response/+/chunk/+");
 
   JsonDocument attr;
-  attr["fw_version"] = FW_VERSION;
+  // attr["fw_version"] = FW_VERSION;
   attr["ip"] = WiFi.localIP().toString();
   publish_doc("v1/devices/me/attributes", attr);
 
@@ -110,17 +115,20 @@ void net_task(void* pv) {
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   mqtt.setServer(COREIOT_HOST, COREIOT_PORT);
-  mqtt.setBufferSize(OTA_CHUNK_SIZE + 512);
+  // mqtt.setBufferSize(OTA_CHUNK_SIZE + 512);
+  if (!mqtt.setBufferSize(OTA_CHUNK_SIZE + 512)) LOGF("[MQTT] setBufferSize failed (out of heap?)\n");
   mqtt.setKeepAlive(30);
   mqtt.setCallback(on_mqtt);
 
   uint32_t lastTele = 0, lastTry = 0;
   for (;;) {
-    bool wifiOk = (WiFi.status() == WL_CONNECTED);
+    bool wifiOk  = (WiFi.status() == WL_CONNECTED);
+    int  rssi    = wifiOk ? WiFi.RSSI() : 0;
+    bool cloudOk = wifiOk && mqtt.connected();
     STATE_LOCK();
-    g_state.wifi_ok = wifiOk;
-    g_state.rssi = wifiOk ? WiFi.RSSI() : 0;
-    g_state.cloud_ok = wifiOk && mqtt.connected();
+    g_state.wifi_ok  = wifiOk;
+    g_state.rssi     = rssi;
+    g_state.cloud_ok = cloudOk;
     STATE_UNLOCK();
 
     if (wifiOk) {

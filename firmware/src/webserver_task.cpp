@@ -9,6 +9,13 @@
 
 static WebServer server(80);
 
+static void bad(const char* why) {
+  JsonDocument d; d["ok"] = false; d["error"] = why;
+  String out; serializeJson(d, out);
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.send(400, "application/json", out);
+}
+
 static void send_json(JsonDocument& d) {
   String out; serializeJson(d, out);
   server.sendHeader("Access-Control-Allow-Origin", "*");
@@ -27,16 +34,32 @@ void webserver_task(void* pv) {
     d["ip"] = WiFi.localIP().toString(); d["fw"] = FW_VERSION;
     send_json(d);
   });
-  server.on("/api/fan", HTTP_GET, []() { ctrl_set_fan(server.arg("on") == "1"); ok(); });
-  server.on("/api/fan_auto", HTTP_GET, []() { ctrl_set_fan_auto(server.arg("on") == "1"); ok(); });
+  server.on("/api/fan", HTTP_GET, []() {
+    if (!server.hasArg("on")) return bad("on required");
+    ctrl_set_fan(server.arg("on") == "1"); ok();
+  });
+  server.on("/api/fan_auto", HTTP_GET, []() {
+    if (!server.hasArg("on")) return bad("on required");
+    ctrl_set_fan_auto(server.arg("on") == "1"); ok();
+  });
   server.on("/api/rgb", HTTP_GET, []() {
     String c = server.arg("color");
-    if (c == "auto") ctrl_set_rgb_auto(); else ctrl_set_rgb(strtoul(c.c_str(), nullptr, 16));
-    ok();
+    if (c == "auto") { ctrl_set_rgb_auto(); return ok(); }
+    if (c.startsWith("#")) c.remove(0, 1);
+    char* end = nullptr;
+    unsigned long v = strtoul(c.c_str(), &end, 16);
+    if (c.isEmpty() || *end || v > 0xFFFFFF) return bad("color must be auto or hex RRGGBB");
+    ctrl_set_rgb((uint32_t)v); ok();
   });
-  server.on("/api/reset", HTTP_GET, []() { ctrl_reset_pomodoro(); ok(); });
-  server.on("/api/pomodoro", HTTP_GET, []() { ctrl_set_pomodoro_min(server.arg("min").toInt()); ok(); });
-  server.on("/api/msg", HTTP_GET, []() { ctrl_show_message(server.arg("text").c_str(), 10); ok(); });
+  server.on("/api/pomodoro", HTTP_GET, []() {
+    if (!server.hasArg("min")) return bad("min required");
+    ctrl_set_pomodoro_min(server.arg("min").toInt()); ok();
+  });
+  server.on("/api/msg", HTTP_GET, []() {
+    if (!server.hasArg("text")) return bad("text required");
+    ctrl_show_message(server.arg("text").c_str(), 10); ok();
+  });
+  server.onNotFound([]() { server.send(404, "text/plain", "not found"); });
   server.begin();
   LOGF("[WEB] http://%s.local  (%s)\n", MDNS_NAME, WiFi.localIP().toString().c_str());
 

@@ -9,6 +9,13 @@ static int      s_reqId = 0;
 
 bool ota_active() { return s_active; }
 
+void ota_reset() {
+  if (!s_active) return;
+  Update.abort();
+  s_active = false;
+  LOGF("[OTA] stale session dropped\n");
+}
+
 static void publish_json(PubSubClient& m, JsonDocument& d) {
   String out; serializeJson(d, out);
   m.publish("v1/devices/me/telemetry", out.c_str());
@@ -53,11 +60,17 @@ void ota_on_attributes(PubSubClient& m, JsonObjectConst a) {
   if (!ver || size == 0) return;
   if (strcmp(ver, FW_VERSION) == 0) return;       // da la ban moi nhat
 
+  const char* title = a["fw_title"].as<const char*>();
+  if (title && strcmp(title, FW_TITLE) != 0)
+    LOGF("[OTA] warning: package title '%s' != '%s'\n", title, FW_TITLE);
+
   LOGF("[OTA] ban moi %s (%u bytes), bat dau tai...\n", ver, (unsigned)size);
   if (!Update.begin(size)) { fail(m, "Update.begin failed (partition?)"); return; }
-  s_active = true; s_size = size; s_received = 0; s_chunk = 0; s_lastMs = millis(); s_reqId++;
-  send_state(m, "DOWNLOADING");
-  request_chunk(m);
+
+  const char* alg = a["fw_checksum_algorithm"].as<const char*>();
+  const char* sum = a["fw_checksum"].as<const char*>();
+  if (alg && sum && !strcasecmp(alg, "MD5")) Update.setMD5(sum);
+  else LOGF("[OTA] checksum '%s' not verified by device\n", alg ? alg : "none");
 }
 
 void ota_on_chunk(PubSubClient& m, const char* topic, const uint8_t* data, unsigned len) {
