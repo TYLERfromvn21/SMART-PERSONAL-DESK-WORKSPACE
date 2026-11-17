@@ -7,3 +7,4 @@ void ota_on_attributes(PubSubClient& m, JsonObjectConst shared);    // nhan fw_t
 void ota_on_chunk(PubSubClient& m, const char* topic, const uint8_t* data, unsigned len);
 void ota_tick(PubSubClient& m);                                     // kiem tra timeout
 bool ota_active();
+void ota_reset();
