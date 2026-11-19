@@ -12,7 +12,7 @@ void logic_task(void* pv) {
     if (g_state.present) {
       absent_s = 0;
       g_state.sit_seconds++;
-      if (g_state.sit_seconds >= (uint32_t)g_state.pomodoro_min * 60UL) g_state.break_alert = true;
+      g_state.break_alert = g_state.sit_seconds >= (uint32_t)g_state.pomodoro_min * 60UL;
     } else {
       absent_s++;
       if (absent_s >= BREAK_RESET_SEC) {          // da roi ghe du lau -> coi nhu da nghi
