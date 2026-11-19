@@ -9,14 +9,14 @@ void setup() {
   LOGF("\n=== Smart Desk %s (%s) ===\n", FW_TITLE, FW_VERSION);
 
   global_init();
-  Wire.begin(I2C_SDA, I2C_SCL);   // giong code mau
-
-  //                  ham           ten         stack  param prio handle
+  Wire.begin(I2C_SDA, I2C_SCL);   
   xTaskCreate(sensors_task,   "sensors",   4096,  NULL, 3, NULL);
+#ifndef BLE_SENSOR_NODE
   xTaskCreate(ai_task,        "ai",        12288, NULL, 2, NULL);
   xTaskCreate(logic_task,     "logic",     3072,  NULL, 2, NULL);
   xTaskCreate(display_task,   "display",   4096,  NULL, 2, NULL);
   xTaskCreate(actuator_task,  "actuator",  3072,  NULL, 2, NULL);
+#endif
 #ifndef DATA_COLLECT_MODE
   xTaskCreate(net_task,       "net",       10240, NULL, 2, NULL);
   xTaskCreate(webserver_task, "web",       8192,  NULL, 1, NULL);

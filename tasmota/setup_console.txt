@@ -1,0 +1,22 @@
+# ====== Dán LẦN LƯỢT từng khối vào Tasmota -> Consoles -> Console ======
+# Board: QSZNTEC ESP32-C6-EVB (clone Olimex ESP32-C6-EVB), firmware: Tasmota32 C6
+
+# ---- KHỐI 1: Template (4 relay + I2C trên GPIO6/GPIO7) ----
+# GPIO10,11,22,23 = Relay 1..4 | GPIO1,2,3,15 = Switch 1..4 (ngõ vào IN1..IN4)
+# GPIO8 = LED | GPIO9 = nút BOOT | GPIO6 = I2C SDA (640) | GPIO7 = I2C SCL (608)
+Template {"NAME":"QSZNTEC-C6-EVB","GPIO":[1,160,161,162,1,1,640,608,288,32,224,225,1,1,1,163,1,1,1,1,1,1,226,227,0,0,0,0,0,0,0],"FLAG":0,"BASE":1}
+Module 0
+# -> board tự khởi động lại. Chờ vài giây rồi vào lại Console.
+
+# ---- KHỐI 2: MQTT tới Mosquitto trên PC (đổi 192.168.1.10 thành IP máy bạn: ipconfig) ----
+Backlog MqttHost 192.168.1.10; MqttPort 1883; Topic deskrelay; FullTopic %prefix%/%topic%/; TelePeriod 10
+
+# ---- KHỐI 3: An toàn + múi giờ ----
+# PowerOnState 0: mất điện/khởi động lại thì TẤT CẢ relay luôn tắt
+Backlog PowerOnState 0; Timezone 7
+
+# ---- KIỂM TRA ----
+I2CScan
+# kỳ vọng: {"I2CScan":"Device(s) found at 0x38"}
+Status 8
+# kỳ vọng thấy khối AHT2X (hoặc tên cảm biến khác) có Temperature và Humidity
