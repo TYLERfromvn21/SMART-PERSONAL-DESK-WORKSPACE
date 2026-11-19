@@ -20,9 +20,9 @@ IoT course project (HCMUT, Semester 261). A smart study desk that monitors the e
 | Folder | Content | Criteria | Owner |
 |---|---|---|---|
 | `firmware/` | PlatformIO project for the YoloUNO (FreeRTOS tasks, sensors, LCD, local web server, OTA, MQTT) | T04, T07, T14 | Member A |
-| `tasmota/` | How to flash and configure the ESP32-C3 4-relay board running Tasmota | T01 | Member B |
-| `gateway/` | Python IoT Gateway (Mosquitto + Flask): aggregates data, bridges to CoreIOT, monitoring and control UI | T08, T10 | Member B |
-| `tinyml/` | Data collection and Edge Impulse training/export for posture classification | T05 (and T04) | Member B |
+| `tasmota/` | Connect 2 yolo UNO via bluetooth | T03 | Member B |
+| `gateway/` | Python IoT Gateway (Mosquitto + Flask): aggregates data, bridges to CoreIOT, monitoring and control UI | T08 (T10) | Member B |
+| `tinyml/` | Data collection and Edge Impulse training/export for posture classification | T04 | Member B |
 | `coreiot/` | CoreIOT dashboard setup, RuleChain scripts, alerts, OTA package steps | T11, T12, T13 | Member C |
 | `dashboard/` | Custom web dashboard that detects, records and reviews events (Flask + SQLite) | N06 (bonus) | Member C |
 
@@ -31,10 +31,10 @@ IoT course project (HCMUT, Semester 261). A smart study desk that monitors the e
 | Role | Responsibilities | Criteria | Points |
 |---|---|---|---|
 | **Member A: Firmware** | Sensors, LCD, RGB LED and fan on the YoloUNO; local web server; MQTT to CoreIOT; OTA | T07, T14 | 1.0 + 2.0 = 3.0 |
-| **Member B: Tasmota, AI, Gateway** | Tasmota relay board with an I2C sensor; collecting data and training the TinyML model; Gateway and its monitoring UI | T01, T05, T10 (+T08) | 0.5 + 1.0 + 1.0 = 2.5 |
+| **Member B: Tasmota, AI, Gateway** | Tasmota relay board with an I2C sensor; collecting data and training the TinyML model; Gateway and its monitoring UI | T03, T04, T08 | 1.5 + 1.0 + 1.0 = 3.5 |
 | **Member C: Cloud and Dashboard** | CoreIOT dashboard, RuleChain, threshold alerts; custom event dashboard | T11, T12, T13, N06 | 1.0 + 1.0 + 0.5 = 2.5, plus 1.0 bonus |
 
-Total: 3.0 + 2.5 + 2.5 = **8.0** points, plus the N06 bonus (capped at 1.0).
+Total: 3.0 + 3.5 + 2.5 = **8.0** points, plus the N06 bonus (capped at 1.0).
 T08 (Gateway) and T04 (running the model on the device) are implemented anyway as a safety margin.
 
 Shared work between roles:
