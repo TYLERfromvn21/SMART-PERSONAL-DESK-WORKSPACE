@@ -39,7 +39,8 @@ void display_task(void* pv) {
         case 0:
           if (isnan(s.temperature)) snprintf(l0, sizeof(l0), "T:-- H:--");
           else snprintf(l0, sizeof(l0), "T:%.1fC H:%.0f%%", s.temperature, s.humidity);
-          snprintf(l1, sizeof(l1), "Sang:%d%% D:%dcm", s.light, (int)s.distance);
+          if (s.light < 0) snprintf(l1, sizeof(l1), "Sang:-- D:%dcm", (int)s.distance);
+          else snprintf(l1, sizeof(l1), "Sang:%d%% D:%dcm", s.light, (int)s.distance);
           break;
         case 1:
           snprintf(l0, sizeof(l0), "Ngoi %02lu:%02lu/%02u:00",

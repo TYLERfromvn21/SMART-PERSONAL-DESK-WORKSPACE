@@ -33,7 +33,7 @@ static float r1(float x) { return roundf(x * 10.0f) / 10.0f; }
 void state_to_json(const DeskState& s, JsonDocument& doc) {
   if (!isnan(s.temperature)) doc["temperature"] = r1(s.temperature);
   if (!isnan(s.humidity))    doc["humidity"] = r1(s.humidity);
-  doc["light"] = s.light;
+  if (s.light >= 0)          doc["light"] = s.light;
   if (s.distance >= 0)       doc["distance"] = r1(s.distance);
   doc["motion"] = s.motion;
   doc["presence"] = s.present;

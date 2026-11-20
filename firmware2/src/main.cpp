@@ -12,7 +12,11 @@ void setup() {
   Wire.begin(I2C_SDA, I2C_SCL);   // giong code mau
 
   //                  ham           ten         stack  param prio handle
+#ifdef DATA_COLLECT_MODE
   xTaskCreate(sensors_task,   "sensors",   4096,  NULL, 3, NULL);
+#else
+  xTaskCreate(ble_task,       "ble",       6144,  NULL, 3, NULL);
+#endif
   xTaskCreate(ai_task,        "ai",        12288, NULL, 2, NULL);
   xTaskCreate(logic_task,     "logic",     3072,  NULL, 2, NULL);
   xTaskCreate(display_task,   "display",   4096,  NULL, 2, NULL);

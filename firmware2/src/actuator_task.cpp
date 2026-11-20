@@ -27,7 +27,7 @@ void actuator_task(void* pv) {
     else if (s.break_alert)                    color = blink ? 0xFF6600 : 0x000000;   // cam nhap nhay: nghi di
     else if (s.posture == POSTURE_TOO_CLOSE)   color = 0xFF0000;                      // do: qua gan
     else if (s.posture == POSTURE_ABSENT)      color = 0x000010;                      // xanh mo: vang
-    else if (s.light < 25)                     color = 0xFFB060;                      // phong toi: anh sang am
+    else if (s.light >= 0 && s.light < 25)     color = 0xFFB060;                      // phong toi: anh sang am
     else                                       color = 0x00FF40;                      // xanh la: tot
     
     if (color != lastColor) {

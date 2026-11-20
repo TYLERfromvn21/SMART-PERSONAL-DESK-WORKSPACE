@@ -314,7 +314,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
                 const s=await get('state');
                 $('t').textContent = (s.temperature??'--')+' C';
                 $('h').textContent = (s.humidity??'--')+' %';
-                $('l').textContent = s.light+' %';
+                $('l').textContent = (s.light??'--')+' %';
                 $('d').textContent = (s.distance??'--')+' cm';
                 $('post').textContent = s.posture;
                 $('post').style.color = s.posture === 'good' ? 'var(--ok)': s.posture === 'too_close' ? 'var(--bad)' : 'var(--mut)';

@@ -14,7 +14,7 @@ const char* posture_name(Posture p);
 struct DeskState {
   float    temperature = NAN;
   float    humidity    = NAN;
-  int      light       = 0;        // 0..100 %
+  int      light       = -1;       // 0..100 %, -1 = chua nhan du lieu
   float    distance    = -1;       // cm, -1 = khong do duoc
   bool     motion      = false;    // PIR
   bool     present     = false;    // co nguoi ngoi
@@ -40,7 +40,7 @@ struct AiSample { float dist; uint8_t motion; };
 extern DeskState g_state;
 extern SemaphoreHandle_t g_state_mutex;   // bao ve g_state
 extern SemaphoreHandle_t g_i2c_mutex;     // bao ve bus I2C (DHT20 + LCD)
-extern QueueHandle_t     g_sample_queue;  // sensors_task -> ai_task
+extern QueueHandle_t     g_sample_queue;  // sensors_task / BLE -> ai_task
 
 #define STATE_LOCK()   xSemaphoreTake(g_state_mutex, portMAX_DELAY)
 #define STATE_UNLOCK() xSemaphoreGive(g_state_mutex)
