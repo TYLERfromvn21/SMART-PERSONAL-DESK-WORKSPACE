@@ -5,6 +5,8 @@
 #include "tasks.h"
 #include "ble_sender.h"
 
+#define DHT_FAIL_LIMIT 3
+
 static DHT20 dht20;
 
 static float ultra_once() {
@@ -27,15 +29,18 @@ static float ultra_median() {
   return v[1];
 }
 
+#ifdef BLE_SENSOR_NODE
+static void fmt_float_or_null(char* out, size_t n, float v, bool valid) {
+  if (valid && !isnan(v)) snprintf(out, n, "%.1f", v);
+  else snprintf(out, n, "null");
+}
+#endif
+
 void sensors_task(void* pv) {
   pinMode(ULTRA_TRIG_PIN, OUTPUT);
   pinMode(ULTRA_ECHO_PIN, INPUT);
   pinMode(PIR_PIN, INPUT);
   analogReadResolution(12);
-
-#ifdef BLE_SENSOR_NODE
-  ble_sender_begin();
-#endif
 
   I2C_LOCK();
   bool ok = dht20.begin(I2C_SDA, I2C_SCL);
@@ -43,7 +48,9 @@ void sensors_task(void* pv) {
   LOGF("[SENSOR] DHT20 %s\n", ok ? "OK" : "NOT FOUND (kiem tra day I2C)");
 
   uint32_t n = 0;
+  uint32_t slow_n = 0;
   uint32_t sequence = 0;
+  int dht_fail = 0;
   float temperature = NAN;
   float humidity = NAN;
   int light = 0;
@@ -57,8 +64,8 @@ void sensors_task(void* pv) {
 #ifndef BLE_SENSOR_NODE
     xQueueSend(g_sample_queue, &s, 0);
 #endif
-#ifdef DATA_COLLECT_MODE
-    Serial.printf("%.1f,%d\n", s.dist, s.motion);   // Edge Impulse data forwarder doc dong nay
+#if defined(DATA_COLLECT_MODE) && !defined(BLE_SENSOR_NODE)
+    Serial.printf("%.1f,%d\n", s.dist, s.motion);
 #endif
 
     STATE_LOCK();
