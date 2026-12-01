@@ -6,6 +6,7 @@
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include "config.h"
+#include "ble_contract.h"
 #include "ble_sender.h"
 
 static BLECharacteristic* tx_characteristic = nullptr;
@@ -23,14 +24,14 @@ class SenderServerCallbacks : public BLEServerCallbacks {
 };
 
 void ble_sender_begin() {
-  BLEDevice::init(BLE_SENSOR_DEVICE_NAME);
+  BLEDevice::init(BLE_SENSOR_NAME);
 
   BLEServer* server = BLEDevice::createServer();
   server->setCallbacks(new SenderServerCallbacks());
 
   BLEService* service = server->createService(BLE_SENSOR_SERVICE_UUID);
   tx_characteristic = service->createCharacteristic(
-      BLE_SENSOR_TX_UUID,
+      BLE_SENSOR_NOTIFY_UUID,
       BLECharacteristic::PROPERTY_NOTIFY);
   tx_characteristic->addDescriptor(new BLE2902());
   service->start();
