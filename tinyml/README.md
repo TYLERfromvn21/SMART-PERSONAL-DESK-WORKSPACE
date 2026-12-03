@@ -1,34 +1,52 @@
-# TinyML tu the ngoi (T04 + T05)
+# TinyML sitting-posture classifier (T05 tooling, T04 on-device inference)
 
-Muc tieu: phan loai 3 trang thai tu chuoi khoang cach sieu am + PIR (5 Hz, cua so 4 giay):
-`good` (ngoi dung), `too_close` (ngoi qua gan), `absent` (vang mat).
+Goal: classify 3 states from a window of ultrasonic distance + PIR motion samples (5 Hz, 4 s window):
+`good` (sitting correctly), `too_close` (too close to the screen), `absent` (not at the desk).
 
-## B1. Thu thap du lieu
+Where things run:
+- **Data collection** on the board that has the sensors wired (YoloUNO 2, `firmware/`, env `collect`).
+- **Inference** on the desk node (YoloUNO 1, `firmware2/`, env `yolo_uno_ei`). It gets the same `dist,motion`
+  samples over BLE (T03) and feeds them to `ai_task`, so a model trained on the collected data runs there unchanged.
+
+## B1. Collect data (T05)
 ```
 cd firmware
-pio run -e collect -t upload
-pio device monitor        # thay dong "52.3,0" = khoang_cach,pir ; Ctrl+C de thoat
+pio run -e collect -t upload        # streams "52.3,0" = distance_cm,motion at 5 Hz, nothing else
 ```
-Cach 1 - Edge Impulse data forwarder:
+Option 1 - CSV recorder (this folder):
+```
+cd tinyml
+pip install -r requirements.txt
+python collect_csv.py COM5 good 180
+python collect_csv.py COM5 too_close 180
+python collect_csv.py COM5 absent 180
+```
+Files land in `tinyml/data/<label>.<time>.csv` (committed, so the dataset is part of the evidence).
+Close the PlatformIO serial monitor first: only one program can open the port.
+
+Option 2 - Edge Impulse data forwarder:
 ```
 npm install -g edge-impulse-cli
-edge-impulse-data-forwarder      # chon cong COM, dat ten truc: dist,motion ; sample rate 5 Hz
+edge-impulse-data-forwarder         # pick the COM port, axis names: dist,motion ; frequency 5 Hz
 ```
-Cach 2 - ghi CSV roi upload thu cong: `python collect_csv.py COM5 good 60`
-Moi nhan (`good`, `too_close`, `absent`) thu >= 3-5 phut, thay doi tu the/vi tri tay mot chut.
-Chup anh man hinh Edge Impulse + so mau de lam bang chung T05.
 
-## B2. Train tren Edge Impulse
-- Create impulse: Time series, window 4000 ms, stride 1000 ms, frequency 5 Hz, 2 truc (dist, motion).
-- Processing block: Flatten (hoac Spectral features). Learning block: Classification (Keras).
-- Train -> kiem tra Confusion matrix.
-- Deployment -> **Arduino library** (.zip) -> Build.
+Collect at least 3-5 minutes per label, in several sessions; vary posture, chair position and hand movement.
+Screenshot the Edge Impulse "Data acquisition" page (sample counts per label) as T05 evidence.
 
-## B3. Dua model vao firmware (T04)
-1. Giai nen thu vien vao `firmware/lib/` (vd `firmware/lib/desk_posture_inferencing/`).
-2. Sua `EI_HEADER` trong `firmware/include/config.h` thanh `<ten_project_inferencing.h>`.
-3. Ten label tren Edge Impulse phai la `good`, `too_close`, `absent`.
-4. `pio run -e yolo_uno_ei -t upload`.
-5. Neu loi het bo nho flash: bo comment `board_build.partitions = default_8MB.csv` trong platformio.ini.
+## B2. Train on Edge Impulse (T05)
+1. Upload: `edge-impulse-uploader --category split data/*.csv` (label taken from the file name), or Data acquisition
+   -> Upload data -> CSV Wizard (timestamp column `timestamp`, value columns `dist`, `motion`).
+2. Create impulse: Time series, window 4000 ms, stride 1000 ms, frequency 5 Hz, axes `dist`, `motion`.
+3. Processing block: Flatten (or Spectral features). Learning block: Classification (Keras).
+4. Train, then check the confusion matrix and Model testing accuracy (screenshot both for the report).
+5. Deployment -> **Arduino library** -> Build -> download the `.zip`.
 
-Khi chua co model, firmware van chay ban rule-based (nguong `TOO_CLOSE_CM`, `ABSENT_CM`).
+## B3. Run the model on the device (T04)
+1. Unzip the library into `firmware2/lib/` (e.g. `firmware2/lib/desk_posture_inferencing/`).
+2. Set `EI_HEADER` in `firmware2/include/config.h` to `<your_project_inferencing.h>`.
+3. The labels in Edge Impulse must be exactly `good`, `too_close`, `absent`.
+4. `cd firmware2 && pio run -e yolo_uno_ei -t upload`.
+5. Check `posture` and `posture_conf` on Serial, the local web page, or CoreIOT telemetry.
+
+Without a model, the default `yolo_uno` build uses the rule-based classifier (`TOO_CLOSE_CM`, `ABSENT_CM`)
+in `firmware2/src/ai_task.cpp`, so the rest of the system can be tested first.

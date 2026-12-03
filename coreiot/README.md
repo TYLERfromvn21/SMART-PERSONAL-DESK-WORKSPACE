@@ -6,17 +6,18 @@
 | Thiet bi | Dung cho | Token dan vao |
 |---|---|---|
 | `smart-desk-node` | YoloUNO | `firmware/include/config.h` -> `COREIOT_TOKEN` |
-| `smart-desk-actuator` | Board relay Tasmota (qua Gateway) | `gateway/config.py` -> `COREIOT_TOKEN` |
+| `smart-desk-actuator` | YoloUNO 2 (relay ao, qua Gateway) | bien moi truong `COREIOT_TOKEN` khi chay `gateway/gateway.py` |
 
 Devices -> (+) Add device -> vao thiet bi -> **Copy access token**. Luu lai **Device ID** (copy ID) cua ca hai cho app Flutter.
 
 ## 2. Khoa du lieu (telemetry)
 **smart-desk-node**: `temperature, humidity, light, distance, motion, presence, posture (good|too_close|absent), posture_conf, sit_minutes, pomodoro_min, break_alert, fan, fan_auto, rgb_auto, rssi, uptime`
-**smart-desk-actuator**: `temperature, humidity, relay1..relay4, online`
+(+ `ble_link`, `relay1..relay4` = relay ao cua YoloUNO 2 nhan qua BLE)
+**smart-desk-actuator**: `online, temperature, humidity, light, distance, motion, relay1..relay4`
 
 ## 3. RPC (lenh dieu khien)
-`smart-desk-node`: `setFan(true|false)`, `setFanAuto(bool)`, `setRgb("#RRGGBB"|"auto"|{r,g,b})`, `showMessage({"text":"...","secs":10})`, `resetPomodoro`, `setPomodoro(minutes)`, `getState`
-`smart-desk-actuator`: `setRelay1..setRelay4(bool)`, `setRelay({"channel":1,"state":true})`, `allOff`, `getState`
+`smart-desk-node`: `setFan(true|false)`, `setFanAuto(bool)`, `setRgb("#RRGGBB"|"auto"|{r,g,b})`, `showMessage({"text":"...","secs":10})`, `resetPomodoro`, `setPomodoro(minutes)`, `setRelay1..setRelay4(bool)` / `allOff` (qua BLE toi YoloUNO 2), `getState`
+`smart-desk-actuator`: `setRelay1..setRelay4(bool)`, `getRelay1..getRelay4`, `setRelay({"channel":1,"state":true})`, `allOff`, `allOn`, `getState` (xem `gateway/README.md`)
 
 ## 4. Dashboard (T11)
 Dashboards -> Create -> them 2 entity alias: `desk` (device smart-desk-node) va `act` (smart-desk-actuator).

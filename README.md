@@ -5,23 +5,25 @@ IoT course project (HCMUT, Semester 261). A smart study desk that monitors the e
 ## System architecture
 
 ```
- Desk Node (YoloUNO / ESP32-S3)  --WiFi/MQTT-------------------------->  CoreIOT
-  DHT20, light, ultrasonic, PIR, LCD, RGB LED, fan                         |  Dashboard (T11)
-  Local web server (T07), TinyML (T04/T05), OTA (T14)                      |  RuleChain (T12), Alerts (T13)
-                                                                           |
- Relay Node (ESP32-C3, 4 relays, Tasmota)                                  |  RPC (remote control)
-  I2C sensor (T01) --MQTT (local)--> Gateway on PC (T08/T10) --MQTT------>-+
-                                       |
-                                       +--> Event Dashboard (N06): detects, records and reviews events
+ YoloUNO 1 - Desk Node (firmware2/)  --WiFi/MQTT--------------------------->  CoreIOT "smart-desk-node"
+  LCD, RGB LED, fan, local web server (T07), TinyML (T04), OTA (T14)            |  Dashboard (T11)
+        ^  BLE (T03): sensor data up, relay commands down                       |  RuleChain (T12), Alerts (T13)
+        v                                                                       |  RPC (remote control)
+ YoloUNO 2 - Sensor/Actuator Node (firmware/)                                   |
+  ultrasonic, PIR, DHT20, light, 4 virtual relays                               |
+        --WiFi/MQTT (local)--> Mosquitto --> Gateway on PC (T08/T10) --MQTT---->+  "smart-desk-actuator"
+                                               |                                   (or gateway API, T15)
+                                               +--> Event Dashboard (N06): detects, records and reviews events
 ```
 
 ## Repository structure
 
 | Folder | Content | Criteria | Owner |
 |---|---|---|---|
-| `firmware/` | PlatformIO project for the YoloUNO (FreeRTOS tasks, sensors, LCD, local web server, OTA, MQTT) | T04, T07, T14 | Member A |
-| `tasmota/` | Connect 2 yolo UNO via bluetooth | T03 | Member B |
-| `gateway/` | Python IoT Gateway (Mosquitto + Flask): aggregates data, bridges to CoreIOT, monitoring and control UI | T08 (T10) | Member B |
+| `firmware2/` | YoloUNO 1 desk node (FreeRTOS tasks, LCD, local web server, OTA, MQTT to CoreIOT, BLE central) | T04, T07, T14 | Member A |
+| `firmware/` | YoloUNO 2 sensor/actuator node: sensors, BLE peripheral, virtual relays, optional MQTT to the gateway | T03 | Member B |
+| `ble/` | BLE link documentation: contract, commands, test steps | T03 | Member B |
+| `gateway/` | Python IoT Gateway (Mosquitto + Flask): aggregates data, bridges to CoreIOT, monitoring and control UI | T08, T10 (T15) | Member B |
 | `tinyml/` | Data collection and Edge Impulse training/export for posture classification | T04 | Member B |
 | `coreiot/` | CoreIOT dashboard setup, RuleChain scripts, alerts, OTA package steps | T11, T12, T13 | Member C |
 | `dashboard/` | Custom web dashboard that detects, records and reviews events (Flask + SQLite) | N06 (bonus) | Member C |
@@ -31,7 +33,7 @@ IoT course project (HCMUT, Semester 261). A smart study desk that monitors the e
 | Role | Responsibilities | Criteria | Points |
 |---|---|---|---|
 | **Member A: Firmware** | Sensors, LCD, RGB LED and fan on the YoloUNO; local web server; MQTT to CoreIOT; OTA | T07, T14 | 1.0 + 2.0 = 3.0 |
-| **Member B: Tasmota, AI, Gateway** | Tasmota relay board with an I2C sensor; collecting data and training the TinyML model; Gateway and its monitoring UI | T03, T04, T08 | 1.5 + 1.0 + 1.0 = 3.5 |
+| **Member B: BLE, AI, Gateway** | Second YoloUNO as BLE sensor/actuator node with virtual relays; collecting data and training the TinyML model; Gateway and its monitoring UI | T03, T04, T08 | 1.5 + 1.0 + 1.0 = 3.5 |
 | **Member C: Cloud and Dashboard** | CoreIOT dashboard, RuleChain, threshold alerts; custom event dashboard | T11, T12, T13, N06 | 1.0 + 1.0 + 0.5 = 2.5, plus 1.0 bonus |
 
 Total: 3.0 + 3.5 + 2.5 = **8.0** points, plus the N06 bonus (capped at 1.0).
@@ -68,13 +70,13 @@ Share real tokens through the team chat, never through the repository.
 ## Run order (test each step before moving on)
 
 1. **CoreIOT**: create two devices (`smart-desk-node`, `smart-desk-actuator`) and copy their tokens (`coreiot/README.md`, section 1).
-2. **Firmware**: `cd firmware && pio run -t upload && pio device monitor`.
+2. **Firmware (desk node, YoloUNO 1)**: `cd firmware2 && pio run -t upload && pio device monitor`.
    - `[SENSOR] DHT20 OK ...` on Serial and a rotating LCD means sensors and display work.
    - Open `http://smartdesk.local` (or the IP printed on Serial) to check the local web server (T07).
    - Telemetry should appear on CoreIOT under Latest telemetry.
 3. **CoreIOT dashboard, RuleChain, alerts**: `coreiot/README.md`, sections 4 to 6.
-4. **Tasmota relay board**: `tasmota/README.md`. Test with `mosquitto_pub -t cmnd/deskrelay/POWER1 -m ON`.
-5. **Gateway**: `cd gateway && docker compose up -d && pip install -r requirements.txt && python gateway.py`, then open http://localhost:8080.
+4. **BLE sensor/actuator node (YoloUNO 2)**: `ble/README.md`. `cd firmware && pio run -e yolo1_sensor_wifi -t upload`; the desk node logs `[BLE] connected to sensor`.
+5. **Gateway**: `gateway/README.md`. `cd gateway && docker compose up -d && pip install -r requirements.txt && python gateway.py`, then open http://localhost:8080 (no board yet: `python sim_node.py`).
 6. **Event dashboard**: `cd dashboard && pip install -r requirements.txt && python app.py`, then open http://localhost:8090.
    Try it without hardware: `MOCK=1 python app.py` (PowerShell: `$env:MOCK="1"; python app.py`).
 7. **TinyML**: `tinyml/README.md`. **OTA**: `coreiot/README.md`, section 7.
@@ -123,5 +125,5 @@ If a sensor does not react, open the Serial Monitor, watch the `[SENSOR] ... Lig
 
 - State clearly which parts reuse the provided samples (DHT20, LiquidCrystal_I2C, the FreeRTOS structure) and which parts the team wrote.
 - State the extent to which AI tools were used for programming and writing.
-- Include the self-assessment table: T01, T04, T05, T07, T08, T10, T11, T12, T13, T14, plus N06, with evidence (screenshots, logs, video, source code) for each.
+- Include the self-assessment table: T03, T04, T05, T07, T08, T10, T11, T12, T13, T14 (T15 if the gateway API mode is demonstrated), plus N06, with evidence (screenshots, logs, video, source code) for each.
 - Include the task assignment table based on the roles above.

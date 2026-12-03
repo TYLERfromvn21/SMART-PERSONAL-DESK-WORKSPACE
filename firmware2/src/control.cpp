@@ -17,3 +17,22 @@ void ctrl_show_message(const char* text, int secs) {
   g_state.lcd_msg_until_ms = millis() + (uint32_t)secs * 1000UL;
   STATE_UNLOCK();
 }
+
+static bool queue_ble_command(const char* text) {
+  STATE_LOCK();
+  const bool linked = g_state.ble_ok;
+  STATE_UNLOCK();
+  if (!linked || !g_ble_cmd_queue) return false;
+  BleCommand cmd{};
+  strncpy(cmd.text, text, sizeof(cmd.text) - 1);
+  return xQueueSend(g_ble_cmd_queue, &cmd, 0) == pdTRUE;
+}
+
+bool ctrl_set_remote_relay(int channel, bool on) {
+  if (channel < 1 || channel > BLE_REMOTE_RELAYS) return false;
+  char text[8];
+  snprintf(text, sizeof(text), "R%d=%d", channel, on ? 1 : 0);
+  return queue_ble_command(text);
+}
+
+bool ctrl_set_all_remote_relays(bool on) { return queue_ble_command(on ? "ALL=1" : "ALL=0"); }

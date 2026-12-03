@@ -33,14 +33,18 @@ struct DeskState {
   bool     cloud_ok    = false;
   int      rssi        = 0;
   uint32_t uptime_s    = 0;
+  bool     ble_ok      = false;    // dang ket noi BLE toi YoloUNO 2
+  int16_t  remote_relays = -1;     // bitmask relay ao cua YoloUNO 2 (bit0 = relay 1), -1 = chua biet
 };
 
 struct AiSample { float dist; uint8_t motion; };
+struct BleCommand { char text[16]; };   // lenh gui xuong YoloUNO 2 qua BLE, vd "R1=1"
 
 extern DeskState g_state;
 extern SemaphoreHandle_t g_state_mutex;   // bao ve g_state
 extern SemaphoreHandle_t g_i2c_mutex;     // bao ve bus I2C (DHT20 + LCD)
 extern QueueHandle_t     g_sample_queue;  // sensors_task / BLE -> ai_task
+extern QueueHandle_t     g_ble_cmd_queue; // control (RPC, web) -> ble_task
 
 #define STATE_LOCK()   xSemaphoreTake(g_state_mutex, portMAX_DELAY)
 #define STATE_UNLOCK() xSemaphoreGive(g_state_mutex)

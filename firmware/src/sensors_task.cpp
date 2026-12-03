@@ -4,6 +4,7 @@
 #include "global.h"
 #include "tasks.h"
 #include "ble_sender.h"
+#include "node_payload.h"
 
 #define DHT_FAIL_LIMIT 3
 
@@ -29,13 +30,6 @@ static float ultra_median() {
   return v[1];
 }
 
-#ifdef BLE_SENSOR_NODE
-static void fmt_float_or_null(char* out, size_t n, float v, bool valid) {
-  if (valid && !isnan(v)) snprintf(out, n, "%.1f", v);
-  else snprintf(out, n, "null");
-}
-#endif
-
 void sensors_task(void* pv) {
   pinMode(ULTRA_TRIG_PIN, OUTPUT);
   pinMode(ULTRA_ECHO_PIN, INPUT);
@@ -48,12 +42,8 @@ void sensors_task(void* pv) {
   LOGF("[SENSOR] DHT20 %s\n", ok ? "OK" : "NOT FOUND (kiem tra day I2C)");
 
   uint32_t n = 0;
-  uint32_t slow_n = 0;
   uint32_t sequence = 0;
   int dht_fail = 0;
-  float temperature = NAN;
-  float humidity = NAN;
-  int light = 0;
   TickType_t last = xTaskGetTickCount();
   for (;;) {
     // ---- nhanh (5 Hz): sieu am + PIR ----
@@ -84,12 +74,9 @@ void sensors_task(void* pv) {
       int raw = analogRead(LIGHT_PIN);
       int pct = raw * 100 / 4095;
       if (LIGHT_INVERT) pct = 100 - pct;
-      light = pct;
 
       STATE_LOCK();
       if (rc == DHT20_OK) {
-        temperature = t;
-        humidity = h;
         g_state.temperature = t;
         g_state.humidity = h;
       }
@@ -101,22 +88,8 @@ void sensors_task(void* pv) {
     }
 
 #ifdef BLE_SENSOR_NODE
-    char distance_json[16];
-    char temperature_json[16];
-    char humidity_json[16];
-    char payload[128];
-    if (d < 0) snprintf(distance_json, sizeof(distance_json), "null");
-    else snprintf(distance_json, sizeof(distance_json), "%.1f", d);
-    if (isnan(temperature)) snprintf(temperature_json, sizeof(temperature_json), "null");
-    else snprintf(temperature_json, sizeof(temperature_json), "%.1f", temperature);
-    if (isnan(humidity)) snprintf(humidity_json, sizeof(humidity_json), "null");
-    else snprintf(humidity_json, sizeof(humidity_json), "%.1f", humidity);
-    snprintf(payload, sizeof(payload),
-             "{\"seq\":%lu,\"distance_cm\":%s,\"motion\":%u,"
-             "\"temperature_c\":%s,\"humidity_pct\":%s,\"light_pct\":%d}\n",
-             static_cast<unsigned long>(sequence++), distance_json, pir,
-             temperature_json, humidity_json, light);
-    ble_sender_send(payload);
+    char payload[160];
+    if (node_payload_build(payload, sizeof(payload), sequence++, true)) ble_sender_send(payload);
 #endif
 
     n++;

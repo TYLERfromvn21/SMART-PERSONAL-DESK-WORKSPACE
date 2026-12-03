@@ -58,6 +58,16 @@ static void handle_rpc(const char* reqId, const uint8_t* payload, unsigned len) 
       ctrl_set_rgb((c8(p["r"].as<int>()) << 16) | (c8(p["g"].as<int>()) << 8) | c8(p["b"].as<int>()));
     }
   }
+  // Relay ao tren YoloUNO 2, gui qua BLE: setRelay1..4(bool), setRelay({"channel":1,"state":true}), allOff
+  else if (!strncmp(method, "setRelay", 8) && method[8] >= '1' && method[8] <= '9' && !method[9]) {
+    if (!ctrl_set_remote_relay(method[8] - '0', to_bool(p))) res["error"] = "BLE link down or bad channel";
+  }
+  else if (!strcmp(method, "setRelay")) {
+    if (!ctrl_set_remote_relay(p["channel"] | 0, to_bool(p["state"]))) res["error"] = "BLE link down or bad channel";
+  }
+  else if (!strcmp(method, "allOff")) {
+    if (!ctrl_set_all_remote_relays(false)) res["error"] = "BLE link down";
+  }
   else if (!strcmp(method, "getState")) { /* chi tra ve state ben duoi */ }
   else { res["error"] = "unknown method"; }
 

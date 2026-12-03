@@ -12,6 +12,10 @@
 #define COREIOT_TOKEN    "PASTE_DESK_DEVICE_ACCESS_TOKEN"
 #define TELEMETRY_MS     5000
 
+// =====================  LOCAL IOT GATEWAY (YoloUNO 2, env yolo1_sensor_wifi)  =====================
+// IP of the PC running Mosquitto + gateway/gateway.py. Other node settings: firmware/include/node_config.h
+#define LOCAL_MQTT_HOST  "192.168.1.10"
+
 // =====================  FIRMWARE / OTA  =====================
 #define FW_TITLE         "smart-desk-fw"
 #define FW_VERSION       "1.0.0"      // tang so nay khi build ban OTA moi

@@ -32,6 +32,8 @@
 #define BLE_SENSOR_NAME          "YOLO-UNO-SENSOR-1"
 #define BLE_SENSOR_SERVICE_UUID  "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
 #define BLE_SENSOR_NOTIFY_UUID  "6E400003-B5A3-F393-E0A9-E50E24DCCA9E"
+#define BLE_SENSOR_COMMAND_UUID "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"   // ghi lenh relay: "R1=1", "ALL=0"
+#define BLE_REMOTE_RELAYS       4                                          // so relay ao tren YoloUNO 2
 
 #define ULTRA_TRIG_PIN   6            // D3
 #define ULTRA_ECHO_PIN   7            // D4
