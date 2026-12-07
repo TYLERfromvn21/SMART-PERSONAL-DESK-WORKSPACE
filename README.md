@@ -19,8 +19,8 @@ IoT course project (HCMUT, Semester 261). A smart study desk that monitors the e
 
 | Folder | Content | Criteria | Owner |
 |---|---|---|---|
-| `firmware/` | YoloUNO 1 firmware for sensors, actuators, and BLE telemetry | T04 data collection | Member A |
-| `firmware2/` | YoloUNO 2 firmware for BLE reception, TinyML, web server, OTA, and MQTT | T04, T07, T14 | Member A |
+| `firmware/` | YoloUNO 1 firmware for sensors, actuators, and BLE telemetry | T03 data collection | Member A |
+| `firmware2/` | YoloUNO 2 firmware for BLE reception, TinyML, web server, OTA, and MQTT | T03, T07, T14 | Member A |
 | `tasmota/` | Connect 2 yolo UNO via bluetooth | T03 | Member B |
 | `gateway/` | Python IoT Gateway (Mosquitto + Flask): aggregates data, bridges to CoreIOT, monitoring and control UI | T08 (T10) | Member B |
 | `tinyml/` | Data collection and Edge Impulse training/export for posture classification | T04 | Member B |
