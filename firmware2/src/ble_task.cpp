@@ -17,6 +17,9 @@ static constexpr uint32_t BLE_SCAN_SECONDS = 4;
 
 struct BleLine {
   char text[BLE_LINE_SIZE];
+#ifdef USE_EDGE_IMPULSE
+  uint32_t received_ms;
+#endif
 };
 
 static QueueHandle_t ble_line_queue = nullptr;
@@ -90,8 +93,13 @@ static void on_sensor_notification(
     portEXIT_CRITICAL(&line_mux);
 
     if (oversized) record_dropped_line(true);
-    if (has_completed_line && xQueueSend(ble_line_queue, &completed, 0) != pdTRUE)
-      record_dropped_line(false);
+    if (has_completed_line) {
+#ifdef USE_EDGE_IMPULSE
+      completed.received_ms = millis();
+#endif
+      if (xQueueSend(ble_line_queue, &completed, 0) != pdTRUE)
+        record_dropped_line(false);
+    }
   }
 }
 
@@ -172,7 +180,11 @@ static void process_sensor_line(const BleLine& line) {
   if (has_light) g_state.light = static_cast<int>(lroundf(light));
   STATE_UNLOCK();
 
-  AiSample sample{ ai_distance, static_cast<uint8_t>(motion ? 1 : 0) };
+  AiSample sample{ ai_distance, static_cast<uint8_t>(motion ? 1 : 0)
+#ifdef USE_EDGE_IMPULSE
+                   , object["seq"].as<uint32_t>(), line.received_ms
+#endif
+  };
   if (xQueueSend(g_sample_queue, &sample, 0) != pdTRUE)
     LOGF("[BLE] AI sample queue full; dropping sample\n");
 }

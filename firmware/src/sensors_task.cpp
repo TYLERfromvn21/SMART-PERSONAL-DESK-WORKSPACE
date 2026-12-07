@@ -64,8 +64,8 @@ void sensors_task(void* pv) {
 #ifndef BLE_SENSOR_NODE
     xQueueSend(g_sample_queue, &s, 0);
 #endif
-#if defined(DATA_COLLECT_MODE) && !defined(BLE_SENSOR_NODE)
-    Serial.printf("%.1f,%d\n", s.dist, s.motion);
+#ifdef DATA_COLLECT_MODE
+    Serial.printf("[T04],%lu,%.1f,%u\n", millis(), s.dist, static_cast<unsigned>(s.motion));
 #endif
 
     STATE_LOCK();

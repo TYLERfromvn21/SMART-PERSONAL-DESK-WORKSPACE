@@ -56,7 +56,7 @@
 #define AI_STRIDE            5        // suy luan moi 1 giay
 
 // =====================  EDGE IMPULSE (T04/T05)  =====================
-// Sau khi export "Arduino library" tu Edge Impulse, chep vao firmware/lib/ roi doi ten header ben duoi.
+// Install the exported Arduino library in firmware2/lib/ and set its header below.
 #define EI_HEADER <desk_posture_inferencing.h>
 
 // =====================  LOG  =====================

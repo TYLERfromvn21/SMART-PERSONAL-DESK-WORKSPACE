@@ -35,7 +35,14 @@ struct DeskState {
   uint32_t uptime_s    = 0;
 };
 
-struct AiSample { float dist; uint8_t motion; };
+struct AiSample {
+  float dist;
+  uint8_t motion;
+#ifdef USE_EDGE_IMPULSE
+  uint32_t seq;
+  uint32_t received_ms;
+#endif
+};
 
 extern DeskState g_state;
 extern SemaphoreHandle_t g_state_mutex;   // bao ve g_state
