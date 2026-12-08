@@ -29,6 +29,8 @@ static size_t line_fragment_size = 0;
 static bool dropping_oversized_line = false;
 static uint32_t dropped_line_count = 0;
 static uint32_t oversized_line_count = 0;
+static bool have_seq = false;
+static uint32_t last_seq = 0, rx_count = 0, lost_count = 0;
 
 static std::string peer_address;
 static bool peer_found = false;
@@ -175,10 +177,23 @@ static void process_sensor_line(const BleLine& line) {
   STATE_LOCK();
   g_state.distance = distance_in_range ? distance : -1.0f;
   g_state.motion = motion;
-  if (has_temperature) g_state.temperature = temperature;
-  if (has_humidity) g_state.humidity = humidity;
-  if (has_light) g_state.light = static_cast<int>(lroundf(light));
+  g_state.temperature = has_temperature ? temperature : NAN;
+  g_state.humidity    = has_humidity ? humidity : NAN;
+  g_state.light       = has_light ? static_cast<int>(lroundf(light)) : -1;
   STATE_UNLOCK();
+
+  const uint32_t seq = object["seq"].as<uint32_t>();
+  if (have_seq) {
+    if (seq > last_seq && seq - last_seq > 1) lost_count += seq - last_seq - 1;
+    else if (seq <= last_seq) { rx_count = 0; lost_count = 0; }
+  }
+  have_seq = true;
+  last_seq = seq;
+  rx_count++;
+  if (rx_count % 25 == 1)
+    LOGF("[BLE] seq=%lu rx=%lu lost=%lu dist=%.1f motion=%d\n",
+         (unsigned long)seq, (unsigned long)rx_count, (unsigned long)lost_count,
+         distance_in_range ? distance : -1.0f, motion ? 1 : 0);
 
   AiSample sample{ ai_distance, static_cast<uint8_t>(motion ? 1 : 0)
 #ifdef USE_EDGE_IMPULSE
@@ -212,6 +227,19 @@ class SensorClientCallbacks : public BLEClientCallbacks {
   }
 };
 
+static void mark_link_lost() {
+  STATE_LOCK();
+  g_state.distance = -1.0f;
+  g_state.motion = false;
+  g_state.temperature = NAN;
+  g_state.humidity = NAN;
+  g_state.light = -1;
+  g_state.present = false;
+  g_state.posture = POSTURE_UNKNOWN;
+  g_state.posture_conf = 0;
+  STATE_UNLOCK();
+}
+
 void ble_task(void* pv) {
   (void)pv;
   ble_line_queue = xQueueCreate(8, sizeof(BleLine));
@@ -243,9 +271,15 @@ void ble_task(void* pv) {
   SensorClientCallbacks client_callbacks;
   client->setClientCallbacks(&client_callbacks);
 
+  bool link_up = false;
   for (;;) {
     if (!client->isConnected()) {
+      if (link_up) {
+        link_up = false;
+        mark_link_lost();
+      }
       reset_line_assembler();
+      have_seq = false;
       xQueueReset(ble_line_queue);
       peer_address.clear();
       peer_found = false;
@@ -277,6 +311,7 @@ void ble_task(void* pv) {
       }
       notify_characteristic->registerForNotify(on_sensor_notification);
       LOGF("[BLE] subscribed to sensor notifications\n");
+      link_up = true;
     }
 
     BleLine line;

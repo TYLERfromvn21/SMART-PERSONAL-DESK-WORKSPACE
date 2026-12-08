@@ -29,13 +29,6 @@ static float ultra_median() {
   return v[1];
 }
 
-#ifdef BLE_SENSOR_NODE
-static void fmt_float_or_null(char* out, size_t n, float v, bool valid) {
-  if (valid && !isnan(v)) snprintf(out, n, "%.1f", v);
-  else snprintf(out, n, "null");
-}
-#endif
-
 void sensors_task(void* pv) {
   pinMode(ULTRA_TRIG_PIN, OUTPUT);
   pinMode(ULTRA_ECHO_PIN, INPUT);
@@ -47,6 +40,7 @@ void sensors_task(void* pv) {
   I2C_UNLOCK();
   LOGF("[SENSOR] DHT20 %s\n", ok ? "OK" : "NOT FOUND (kiem tra day I2C)");
 
+  Serial.println("[DBG] sensors loop starting"); // remove later
   uint32_t n = 0;
   uint32_t slow_n = 0;
   uint32_t sequence = 0;
@@ -88,10 +82,16 @@ void sensors_task(void* pv) {
 
       STATE_LOCK();
       if (rc == DHT20_OK) {
+        dht_fail = 0;
         temperature = t;
         humidity = h;
         g_state.temperature = t;
         g_state.humidity = h;
+      } else if (++dht_fail >= DHT_FAIL_LIMIT) {
+        temperature = NAN;
+        humidity = NAN;
+        g_state.temperature = NAN;
+        g_state.humidity = NAN;
       }
       g_state.light = pct;
       STATE_UNLOCK();
@@ -111,11 +111,19 @@ void sensors_task(void* pv) {
     else snprintf(temperature_json, sizeof(temperature_json), "%.1f", temperature);
     if (isnan(humidity)) snprintf(humidity_json, sizeof(humidity_json), "null");
     else snprintf(humidity_json, sizeof(humidity_json), "%.1f", humidity);
-    snprintf(payload, sizeof(payload),
-             "{\"seq\":%lu,\"distance_cm\":%s,\"motion\":%u,"
-             "\"temperature_c\":%s,\"humidity_pct\":%s,\"light_pct\":%d}\n",
-             static_cast<unsigned long>(sequence++), distance_json, pir,
-             temperature_json, humidity_json, light);
+    // snprintf(payload, sizeof(payload),
+    //          "{\"seq\":%lu,\"distance_cm\":%s,\"motion\":%u,"
+    //          "\"temperature_c\":%s,\"humidity_pct\":%s,\"light_pct\":%d}\n",
+    //          static_cast<unsigned long>(sequence++), distance_json, pir,
+    //          temperature_json, humidity_json, light);
+    // ble_sender_send(payload);
+    uint32_t seq = sequence++;
+    int len = snprintf(payload, sizeof(payload),
+         "{\"seq\":%lu,\"distance_cm\":%s,\"motion\":%u,"
+         "\"temperature_c\":%s,\"humidity_pct\":%s,\"light_pct\":%d}\n",
+         static_cast<unsigned long>(seq), distance_json, pir,
+         temperature_json, humidity_json, light);
+    if (seq % 5 == 0) Serial.printf("[DBG] seq=%lu len=%d\n", (unsigned long)seq, len);
     ble_sender_send(payload);
 #endif
 

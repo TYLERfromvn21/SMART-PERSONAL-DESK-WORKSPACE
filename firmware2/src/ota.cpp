@@ -5,6 +5,7 @@
 
 static bool     s_active = false;
 static uint32_t s_size = 0, s_received = 0, s_chunk = 0, s_lastMs = 0;
+static uint32_t s_startMs = 0;
 static int      s_reqId = 0;
 
 bool ota_active() { return s_active; }
@@ -71,6 +72,16 @@ void ota_on_attributes(PubSubClient& m, JsonObjectConst a) {
   const char* sum = a["fw_checksum"].as<const char*>();
   if (alg && sum && !strcasecmp(alg, "MD5")) Update.setMD5(sum);
   else LOGF("[OTA] checksum '%s' not verified by device\n", alg ? alg : "none");
+  s_size     = size;
+  s_received = 0;
+  s_chunk    = 0;
+  s_lastMs   = millis();
+  s_reqId++;
+  s_active   = true;
+  s_startMs = millis();
+  LOGF("[OTA] start: heap free=%u min=%u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
+  send_state(m, "DOWNLOADING");
+  request_chunk(m);
 }
 
 void ota_on_chunk(PubSubClient& m, const char* topic, const uint8_t* data, unsigned len) {
@@ -86,6 +97,8 @@ void ota_on_chunk(PubSubClient& m, const char* topic, const uint8_t* data, unsig
 
   if (s_received < s_size) { request_chunk(m); return; }
 
+  LOGF("[OTA] downloaded %u B in %lu ms, heap free=%u min=%u\n", (unsigned)s_received,
+       (unsigned long)(millis() - s_startMs), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
   send_state(m, "DOWNLOADED");
   if (!Update.end()) { fail(m, "Update.end failed"); return; }
   send_state(m, "VERIFIED");

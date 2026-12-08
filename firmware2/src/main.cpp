@@ -7,6 +7,9 @@ void setup() {
   Serial.begin(115200);
   delay(300);
   LOGF("\n=== Smart Desk %s (%s) ===\n", FW_TITLE, FW_VERSION);
+  LOGF("[BOOT] flash=%u MB, sketch=%u B, next OTA slot=%u B, free heap=%u B\n",
+       (unsigned)(ESP.getFlashChipSize() / (1024 * 1024)), (unsigned)ESP.getSketchSize(),
+       (unsigned)ESP.getFreeSketchSpace(), (unsigned)ESP.getFreeHeap());
 
   global_init();
   Wire.begin(I2C_SDA, I2C_SCL);   // giong code mau

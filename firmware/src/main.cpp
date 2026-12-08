@@ -3,6 +3,7 @@
 #include "global.h"
 #include "tasks.h"
 #include "ble_sender.h"
+#include "ble_contract.h"
 
 #ifdef BLE_SENSOR_NODE
   #define SENSORS_STACK 6144
@@ -17,15 +18,20 @@ void setup() {
 
   global_init();
   Wire.begin(I2C_SDA, I2C_SCL);
-  
+
 #ifdef BLE_SENSOR_NODE
+  STATE_LOCK();
+  g_state.fan_auto = true;
+  STATE_UNLOCK();
   ble_sender_begin();
-  LOGF("[BLE] advertising as %s\n", BLE_SENSOR_DEVICE_NAME);
+  LOGF("[BLE] advertising as %s\n", BLE_SENSOR_NAME);
 #endif
 
-  xTaskCreate(sensors_task,   "sensors",   4096,  NULL, 3, NULL);
-#ifndef BLE_SENSOR_NODE
+  xTaskCreate(sensors_task,   "sensors",   SENSORS_STACK,  NULL, 3, NULL);
+#ifndef DATA_COLLECT_MODE
+  #ifndef BLE_SENSOR_NODE
   xTaskCreate(ai_task,        "ai",        12288, NULL, 2, NULL);
+  #endif
   xTaskCreate(logic_task,     "logic",     3072,  NULL, 2, NULL);
   xTaskCreate(display_task,   "display",   4096,  NULL, 2, NULL);
   xTaskCreate(actuator_task,  "actuator",  3072,  NULL, 2, NULL);

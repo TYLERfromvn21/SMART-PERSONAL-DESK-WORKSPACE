@@ -12,13 +12,38 @@
 static BLECharacteristic* tx_characteristic = nullptr;
 static std::atomic<bool> connected(false);
 
+class SenderNotifyCallbacks : public BLECharacteristicCallbacks {
+  void onStatus(BLECharacteristic*, Status status, uint32_t code) override {
+    static uint32_t successful_notifies = 0;
+    static uint32_t failed_notifies = 0;
+
+    if (status == SUCCESS_NOTIFY) {
+      successful_notifies++;
+      if (successful_notifies % 25 == 1) {
+        Serial.printf("[BLE] notify accepted count=%lu\n",
+                      static_cast<unsigned long>(successful_notifies));
+      }
+      return;
+    }
+
+    failed_notifies++;
+    if (failed_notifies == 1 || failed_notifies % 25 == 0) {
+      Serial.printf("[BLE] notify status=%d code=%lu failures=%lu\n",
+                    static_cast<int>(status), static_cast<unsigned long>(code),
+                    static_cast<unsigned long>(failed_notifies));
+    }
+  }
+};
+
 class SenderServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer*) override {
     connected.store(true);
+    Serial.println("[DBG] central connected"); // remove later
   }
 
   void onDisconnect(BLEServer*) override {
     connected.store(false);
+    Serial.println("[DBG] central disconnected"); // remove later
     BLEDevice::startAdvertising();
   }
 };
@@ -34,6 +59,7 @@ void ble_sender_begin() {
       BLE_SENSOR_NOTIFY_UUID,
       BLECharacteristic::PROPERTY_NOTIFY);
   tx_characteristic->addDescriptor(new BLE2902());
+  tx_characteristic->setCallbacks(new SenderNotifyCallbacks());
   service->start();
 
   BLEAdvertising* advertising = BLEDevice::getAdvertising();
@@ -43,7 +69,17 @@ void ble_sender_begin() {
 }
 
 void ble_sender_send(const char* line) {
-  if (!connected.load() || tx_characteristic == nullptr || line == nullptr) return;
+  static bool logged_disconnected = false;
+  if (!connected.load()) {
+    if (!logged_disconnected) {
+      Serial.println("[BLE] send skipped: not connected");
+      logged_disconnected = true;
+    }
+    return;
+  }
+  logged_disconnected = false;
+
+  if (tx_characteristic == nullptr || line == nullptr) return;
 
   const size_t length = strlen(line);
   for (size_t offset = 0; offset < length && connected.load();) {

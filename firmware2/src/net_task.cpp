@@ -39,10 +39,16 @@ static void handle_rpc(const char* reqId, const uint8_t* payload, unsigned len) 
   JsonDocument res;
   LOGF("[RPC] %s\n", method);
 
-  if (!strcmp(method, "setFan"))            { ctrl_set_fan(to_bool(p)); }
+  if (!strcmp(method, "setFan")) {
+    if (p.isNull()) res["error"] = "params required";
+    else ctrl_set_fan(to_bool(p));
+  }
   else if (!strcmp(method, "setFanAuto"))   { ctrl_set_fan_auto(to_bool(p)); }
   else if (!strcmp(method, "resetPomodoro")){ ctrl_reset_pomodoro(); }
-  else if (!strcmp(method, "setPomodoro"))  { ctrl_set_pomodoro_min(p.as<int>()); }
+  else if (!strcmp(method, "setPomodoro")) {
+    if (p.isNull()) res["error"] = "params required";
+    else ctrl_set_pomodoro_min(p.as<int>());
+  }
   else if (!strcmp(method, "showMessage")) {
     const char* txt = p["text"].as<const char*>();
     int secs = p["secs"] | 10;
@@ -99,7 +105,6 @@ static bool cloud_connect() {
   mqtt.subscribe("v2/fw/response/+/chunk/+");
 
   JsonDocument attr;
-  // attr["fw_version"] = FW_VERSION;
   attr["ip"] = WiFi.localIP().toString();
   publish_doc("v1/devices/me/attributes", attr);
 
@@ -115,7 +120,6 @@ void net_task(void* pv) {
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   mqtt.setServer(COREIOT_HOST, COREIOT_PORT);
-  // mqtt.setBufferSize(OTA_CHUNK_SIZE + 512);
   if (!mqtt.setBufferSize(OTA_CHUNK_SIZE + 512)) LOGF("[MQTT] setBufferSize failed (out of heap?)\n");
   mqtt.setKeepAlive(30);
   mqtt.setCallback(on_mqtt);

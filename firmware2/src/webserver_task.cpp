@@ -59,6 +59,7 @@ void webserver_task(void* pv) {
     if (!server.hasArg("text")) return bad("text required");
     ctrl_show_message(server.arg("text").c_str(), 10); ok();
   });
+  server.on("/api/reset", HTTP_GET, []() { ctrl_reset_pomodoro(); ok(); });
   server.onNotFound([]() { server.send(404, "text/plain", "not found"); });
   server.begin();
   LOGF("[WEB] http://%s.local  (%s)\n", MDNS_NAME, WiFi.localIP().toString().c_str());
