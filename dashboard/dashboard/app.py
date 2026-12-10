@@ -1,10 +1,10 @@
 """
-Smart Desk - Custom Dashboard (N06): phát hiện, ghi lại và xem lại sự kiện.
+Smart Desk - Custom Dashboard (N06): detect, record, and review events.
 
   Gateway (/api/state) ──poll──> [Detector] ──> SQLite (events, samples) ──> REST API ──> Web dashboard
 
-Chạy:  pip install -r requirements.txt && python app.py   ->   http://localhost:8090
-Thử không cần phần cứng:  MOCK=1 python app.py
+Run:  pip install -r requirements.txt && python app.py   ->   http://localhost:8090
+Simulate without hardware:  MOCK=1 python app.py
 """
 import csv, io, logging, math, random, sqlite3, threading, time
 import requests
@@ -52,13 +52,13 @@ def add_event(etype, severity, message, value=None, ts=None):
     log.info("EVENT %-16s %-8s %s", etype, severity, message)
 
 
-# ============================================================== Lấy dữ liệu
+# ============================================================== Data sources
 live = {"snapshot": None, "updated": None, "source": "none"}
 _mock = {"t0": time.time(), "sit": 0.0}
 
 
 def mock_snapshot():
-    """Dữ liệu giả để test dashboard khi chưa có phần cứng."""
+    """Generate synthetic readings for testing without hardware."""
     t = time.time() - _mock["t0"]
     temp = 28.5 + 3.5 * math.sin(t / 90.0) + random.uniform(-0.2, 0.2)
     light = max(0, min(100, 50 + 45 * math.sin(t / 150.0) + random.uniform(-2, 2)))
@@ -79,12 +79,14 @@ def mock_snapshot():
 
 
 def fetch_snapshot():
-    """Chuẩn hóa dữ liệu về một dict. Trường không biết = None (Detector sẽ bỏ qua)."""
+    """Normalize readings to a dictionary. The detector skips fields set to None."""
     if cfg.MOCK:
         return mock_snapshot(), "mock"
     try:
-        raw = requests.get(cfg.GATEWAY_URL + "/api/state", timeout=2).json()
-        d, t = raw.get("desk", {}), raw.get("tasmota", {})
+        response = requests.get(cfg.GATEWAY_URL + "/api/state", timeout=2)
+        response.raise_for_status()
+        raw = response.json()
+        d, t = raw.get("desk", {}), raw.get("actuator", {})
         data = d.get("data") or {}
         return {
             "gateway_online": True,
@@ -96,6 +98,12 @@ def fetch_snapshot():
             "fan": data.get("fan"),
             "relays": {k: v for k, v in (t.get("relays") or {}).items()},
             "tas_temp": t.get("temperature"), "tas_hum": t.get("humidity"),
+            "pomodoro_min": data.get("pomodoro_min"),
+            "ble_link": data.get("ble_link") if d.get("online") else None,
+            "local_mqtt": raw.get("local_mqtt"),
+            "coreiot": raw.get("cloud"),
+            "sensor": {key: t.get(key) for key in ("last_seen", "light", "distance", "motion")},
+            "gateway_events": raw.get("events", []),
         }, "gateway"
     except Exception:
         pass
@@ -108,15 +116,16 @@ def fetch_snapshot():
             "posture": data.get("posture"), "presence": data.get("presence"),
             "sit_minutes": data.get("sit_minutes"), "break_alert": data.get("break_alert"),
             "fan": data.get("fan"), "relays": {}, "tas_temp": None, "tas_hum": None,
+            "pomodoro_min": data.get("pomodoro_min"), "ble_link": data.get("ble_link"),
         }, "desk"
     except Exception:
         return {"gateway_online": False, "desk_online": None, "tas_online": None,
                 "relays": {}}, "none"
 
 
-# ============================================================== Phát hiện sự kiện
+# ============================================================== Event detection
 class Debounce:
-    """Chỉ xác nhận thay đổi khi giá trị mới giữ ổn định n lần liên tiếp -> tránh sự kiện giả do nhiễu."""
+    """Confirm a change after n consecutive readings to filter out noise."""
     def __init__(self, n=2):
         self.n, self.value, self.cand, self.cnt = n, None, None, 0
 
@@ -167,67 +176,67 @@ class Detector:
         return self.light_state
 
     def process(self, s):
-        # --- kết nối ---
+        # --- Connectivity ---
         c = self.d["gateway"].update(s.get("gateway_online"))
         if c:
             add_event("GATEWAY_ONLINE" if c[1] else "GATEWAY_OFFLINE", "info" if c[1] else "critical",
-                      "Gateway kết nối lại" if c[1] else "Mất kết nối tới Gateway")
+                      "Gateway reconnected" if c[1] else "Gateway connection lost")
         c = self.d["desk"].update(s.get("desk_online"))
         if c:
             add_event("DESK_ONLINE" if c[1] else "DESK_OFFLINE", "info" if c[1] else "critical",
-                      "Desk Node (YoloUNO) trực tuyến" if c[1] else "Desk Node (YoloUNO) mất kết nối")
+                      "Desk Node (YoloUNO) is online" if c[1] else "Desk Node (YoloUNO) connection lost")
         c = self.d["tasmota"].update(s.get("tas_online"))
         if c:
             add_event("TASMOTA_ONLINE" if c[1] else "TASMOTA_OFFLINE", "info" if c[1] else "critical",
-                      "Board relay Tasmota trực tuyến" if c[1] else "Board relay Tasmota mất kết nối")
+                      "BLE relay board is online" if c[1] else "BLE relay board connection lost")
 
-        # --- tư thế ---
+        # --- Posture ---
         c = self.d["posture"].update(s.get("posture") if s.get("posture") != "unknown" else None)
         if c:
             old, new = c
             if new == "too_close":
-                add_event("TOO_CLOSE", "warning", f"Ngồi quá gần màn hình ({s.get('distance')} cm)", s.get("distance"))
+                add_event("TOO_CLOSE", "warning", f"Sitting too close to the screen ({s.get('distance')} cm)", s.get("distance"))
             elif old == "too_close" and new == "good":
-                add_event("POSTURE_RECOVERED", "info", "Tư thế ngồi đã trở lại bình thường")
+                add_event("POSTURE_RECOVERED", "info", "Sitting posture returned to normal")
 
-        # --- có mặt / phiên ngồi ---
+        # --- Presence and sitting sessions ---
         c = self.d["presence"].update(s.get("presence"))
         if c:
             if c[1]:
                 self.sit_start = time.time()
-                add_event("SIT_START", "info", "Bắt đầu phiên ngồi học")
+                add_event("SIT_START", "info", "Sitting session started")
             else:
                 dur = time.time() - self.sit_start if self.sit_start else None
-                msg = f"Rời chỗ ngồi sau {dur/60:.1f} phút" if dur else "Rời chỗ ngồi"
+                msg = f"Left the desk after {dur/60:.1f} min" if dur else "Left the desk"
                 add_event("SIT_END", "info", msg, dur)
                 self.sit_start = None
 
-        # --- nhắc nghỉ ---
+        # --- Break reminders ---
         c = self.d["break"].update(s.get("break_alert"))
         if c:
             if c[1]:
-                add_event("BREAK_NEEDED", "warning", f"Đã ngồi {s.get('sit_minutes')} phút, đến giờ nghỉ giải lao", s.get("sit_minutes"))
+                add_event("BREAK_NEEDED", "warning", f"Time for a break after sitting for {s.get('sit_minutes')} min", s.get("sit_minutes"))
             else:
-                add_event("BREAK_TAKEN", "info", "Đã nghỉ giải lao, đồng hồ ngồi được đặt lại")
+                add_event("BREAK_TAKEN", "info", "Break taken. Sitting timer reset.")
 
-        # --- quạt ---
+        # --- Fan ---
         c = self.d["fan"].update(s.get("fan"))
         if c:
-            add_event("FAN_ON" if c[1] else "FAN_OFF", "info", "Quạt bật" if c[1] else "Quạt tắt")
+            add_event("FAN_ON" if c[1] else "FAN_OFF", "info", "Fan turned on" if c[1] else "Fan turned off")
 
-        # --- nhiệt độ (có độ trễ) ---
+        # --- Temperature (hysteresis) ---
         c = self.d["temp"].update(self._hyst_temp(s.get("temperature")))
         if c:
             if c[1] == "hot":
-                add_event("HIGH_TEMP", "critical", f"Nhiệt độ cao: {s.get('temperature')} °C", s.get("temperature"))
+                add_event("HIGH_TEMP", "critical", f"High temperature ({s.get('temperature')} °C)", s.get("temperature"))
             else:
-                add_event("TEMP_NORMAL", "info", f"Nhiệt độ đã ổn định: {s.get('temperature')} °C", s.get("temperature"))
+                add_event("TEMP_NORMAL", "info", f"Temperature back to normal ({s.get('temperature')} °C)", s.get("temperature"))
 
-        # --- ánh sáng ---
+        # --- Light level ---
         c = self.d["light"].update(self._hyst_light(s.get("light")))
         if c:
             add_event("DARK" if c[1] == "dark" else "BRIGHT", "info",
-                      f"Phòng tối ({s.get('light')} %)" if c[1] == "dark" else f"Phòng đủ sáng ({s.get('light')} %)",
+                      f"Room is dark ({s.get('light')} %)" if c[1] == "dark" else f"Room is bright ({s.get('light')} %)",
                       s.get("light"))
 
         # --- relay ---
@@ -235,7 +244,7 @@ class Detector:
         for ch in ("1", "2", "3", "4"):
             c = self.d["r" + ch].update(relays.get(ch))
             if c:
-                add_event("RELAY_ON" if c[1] else "RELAY_OFF", "info", f"Relay {ch} {'bật' if c[1] else 'tắt'}")
+                add_event("RELAY_ON" if c[1] else "RELAY_OFF", "info", f"Relay {ch} {'turned on' if c[1] else 'turned off'}")
 
 
 detector = Detector()
@@ -296,7 +305,7 @@ def api_events():
 def api_samples():
     minutes = float(request.args.get("minutes", 60))
     rows = db_query("SELECT * FROM samples WHERE ts >= ? ORDER BY ts", (time.time() - minutes * 60,))
-    step = max(1, math.ceil(len(rows) / 300))      # giảm số điểm để biểu đồ mượt
+    step = max(1, math.ceil(len(rows) / 300))      # Downsample for smoother charts.
     return jsonify(rows[::step])
 
 
@@ -334,14 +343,14 @@ def api_export():
 
 @app.post("/api/test_event")
 def api_test_event():
-    """Tạo sự kiện thử để demo/chụp bằng chứng khi chưa có phần cứng."""
-    add_event("TEST", "warning", "Sự kiện thử từ dashboard")
+    """Record a test event for demos without hardware."""
+    add_event("TEST", "warning", "Test event from the dashboard")
     return jsonify(ok=True)
 
 
 @app.post("/api/control")
 def api_control():
-    """Chuyển tiếp lệnh điều khiển tới Gateway: {"target":"relay","channel":1,"state":true} | {"target":"desk","cmd":"fan","value":1}"""
+    """Forward a control command to the gateway: {"target":"relay","channel":1,"state":true} | {"target":"desk","cmd":"fan","value":1}"""
     b = request.get_json(force=True)
     if cfg.MOCK:
         return jsonify(ok=True, mock=True)
@@ -349,7 +358,10 @@ def api_control():
         if b.get("target") == "relay":
             r = requests.post(cfg.GATEWAY_URL + "/api/relay", json={"channel": b["channel"], "state": b["state"]}, timeout=3)
         else:
-            r = requests.post(cfg.GATEWAY_URL + "/api/desk", json={"cmd": b["cmd"], "value": b.get("value", 1)}, timeout=3)
+            command = {"cmd": b["cmd"], "value": b.get("value", 1)}
+            if "channel" in b:
+                command["channel"] = b["channel"]
+            r = requests.post(cfg.GATEWAY_URL + "/api/desk", json=command, timeout=3)
         return jsonify(ok=r.ok), (200 if r.ok else 502)
     except Exception as e:
         return jsonify(ok=False, error=str(e)), 502
@@ -357,5 +369,5 @@ def api_control():
 
 if __name__ == "__main__":
     threading.Thread(target=poll_loop, daemon=True).start()
-    log.info("Dashboard: http://localhost:%s  (nguồn: %s)", cfg.WEB_PORT, "MOCK" if cfg.MOCK else cfg.GATEWAY_URL)
+    log.info("Dashboard: http://localhost:%s  (source: %s)", cfg.WEB_PORT, "MOCK" if cfg.MOCK else cfg.GATEWAY_URL)
     app.run(host=cfg.WEB_HOST, port=cfg.WEB_PORT, debug=False)

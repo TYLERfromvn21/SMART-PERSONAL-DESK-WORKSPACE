@@ -1,4 +1,4 @@
-# Chay broker MQTT cuc bo:  docker compose up -d
+# Start the local MQTT broker:  docker compose up -d
 services:
   mosquitto:
     image: eclipse-mosquitto:2

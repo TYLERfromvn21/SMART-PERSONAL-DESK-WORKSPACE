@@ -1,4 +1,4 @@
-"""Record labeled YoloUNO 1 sensor samples as an Edge Impulse CSV."""
+"""Record labeled Sensor Node samples as an Edge Impulse CSV."""
 
 import argparse
 import csv
@@ -11,7 +11,7 @@ import serial
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("port", help="Board 1 serial port, such as COM5")
+    parser.add_argument("port", help="Sensor Node serial port, such as COM5")
     parser.add_argument("label", choices=("good", "too_close", "absent"))
     parser.add_argument("seconds", type=int)
     args = parser.parse_args()
@@ -33,7 +33,7 @@ def main():
             rows.append((int(timestamp), dist.decode("ascii"), motion.decode("ascii")))
 
     if len(rows) < 20:
-        parser.exit(1, f"Only {len(rows)} valid samples received. Check Board 1 and record again.\n")
+        parser.exit(1, f"Only {len(rows)} valid samples received. Check the Sensor Node and record again.\n")
 
     intervals = [right[0] - left[0] for left, right in zip(rows, rows[1:])]
     shortest, longest = min(intervals), max(intervals)

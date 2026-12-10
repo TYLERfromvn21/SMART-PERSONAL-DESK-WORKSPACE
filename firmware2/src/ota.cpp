@@ -5,6 +5,7 @@
 
 static bool     s_active = false;
 static uint32_t s_size = 0, s_received = 0, s_chunk = 0, s_lastMs = 0;
+static uint32_t s_startMs = 0;
 static int      s_reqId = 0;
 
 bool ota_active() { return s_active; }
@@ -27,11 +28,13 @@ static void send_state(PubSubClient& m, const char* st) {
   LOGF("[OTA] state = %s\n", st);
 }
 
+static void fail(PubSubClient& m, const char* why);
+
 static void request_chunk(PubSubClient& m) {
   char topic[64], pl[12];
   snprintf(topic, sizeof(topic), "v2/fw/request/%d/chunk/%u", s_reqId, (unsigned)s_chunk);
   snprintf(pl, sizeof(pl), "%u", (unsigned)OTA_CHUNK_SIZE);
-  m.publish(topic, pl);
+  if (!m.publish(topic, pl)) fail(m, "chunk request could not be published");
 }
 
 static void fail(PubSubClient& m, const char* why) {
@@ -58,25 +61,46 @@ void ota_on_attributes(PubSubClient& m, JsonObjectConst a) {
   const char* ver = a["fw_version"].as<const char*>();
   uint32_t size = a["fw_size"].as<uint32_t>();
   if (!ver || size == 0) return;
-  if (strcmp(ver, FW_VERSION) == 0) return;       // da la ban moi nhat
+  if (strcmp(ver, FW_VERSION) == 0) return;       // Already running this version.
 
   const char* title = a["fw_title"].as<const char*>();
-  if (title && strcmp(title, FW_TITLE) != 0)
-    LOGF("[OTA] warning: package title '%s' != '%s'\n", title, FW_TITLE);
-
-  LOGF("[OTA] ban moi %s (%u bytes), bat dau tai...\n", ver, (unsigned)size);
-  if (!Update.begin(size)) { fail(m, "Update.begin failed (partition?)"); return; }
+  if (!title || strcmp(title, FW_TITLE) != 0) {
+    fail(m, "package title does not match this board");
+    return;
+  }
 
   const char* alg = a["fw_checksum_algorithm"].as<const char*>();
   const char* sum = a["fw_checksum"].as<const char*>();
-  if (alg && sum && !strcasecmp(alg, "MD5")) Update.setMD5(sum);
-  else LOGF("[OTA] checksum '%s' not verified by device\n", alg ? alg : "none");
+  if (!alg || strcasecmp(alg, "MD5") || !sum ||
+      strlen(sum) != 32 || strspn(sum, "0123456789abcdefABCDEF") != 32) {
+    fail(m, "package requires a valid MD5 checksum");
+    return;
+  }
+
+  LOGF("[OTA] New version %s (%u bytes), preparing the update...\n", ver, (unsigned)size);
+  if (!Update.begin(size)) { fail(m, "Update.begin failed (partition?)"); return; }
+  if (!Update.setMD5(sum)) { fail(m, "could not set MD5 checksum"); return; }
+  s_size     = size;
+  s_received = 0;
+  s_chunk    = 0;
+  s_lastMs   = millis();
+  s_reqId++;
+  s_active   = true;
+  s_startMs = millis();
+  LOGF("[OTA] start: heap free=%u min=%u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
+  send_state(m, "DOWNLOADING");
+  request_chunk(m);
 }
 
 void ota_on_chunk(PubSubClient& m, const char* topic, const uint8_t* data, unsigned len) {
   if (!s_active) return;
-  const char* p = strstr(topic, "/chunk/");
-  if (!p || (uint32_t)atoi(p + 7) != s_chunk) return;
+  char expected_topic[64];
+  snprintf(expected_topic, sizeof(expected_topic), "v2/fw/response/%d/chunk/%u",
+           s_reqId, static_cast<unsigned>(s_chunk));
+  if (strcmp(topic, expected_topic) != 0) return;
+  const uint32_t remaining = s_size - s_received;
+  const uint32_t expected_size = remaining < OTA_CHUNK_SIZE ? remaining : OTA_CHUNK_SIZE;
+  if (len != expected_size) { fail(m, "unexpected chunk size"); return; }
 
   if (Update.write((uint8_t*)data, len) != len) { fail(m, "flash write error"); return; }
   s_received += len;
@@ -86,12 +110,13 @@ void ota_on_chunk(PubSubClient& m, const char* topic, const uint8_t* data, unsig
 
   if (s_received < s_size) { request_chunk(m); return; }
 
+  LOGF("[OTA] downloaded %u B in %lu ms, heap free=%u min=%u\n", (unsigned)s_received,
+       (unsigned long)(millis() - s_startMs), (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
   send_state(m, "DOWNLOADED");
   if (!Update.end()) { fail(m, "Update.end failed"); return; }
   send_state(m, "VERIFIED");
   send_state(m, "UPDATING");
   Preferences pf; pf.begin("ota", false); pf.putBool("done", true); pf.end();
-  m.loop();
   delay(500);
   ESP.restart();
 }

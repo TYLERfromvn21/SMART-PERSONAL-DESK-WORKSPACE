@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -8,9 +8,9 @@
   :root{--bg:#f1f5f9;--card:#fff;--tx:#0f172a;--mut:#64748b;--ok:#16a34a;--bad:#dc2626;--acc:#0d9488}
   @media (prefers-color-scheme:dark){:root{--bg:#0f172a;--card:#1e293b;--tx:#e2e8f0;--mut:#94a3b8}}
   *{box-sizing:border-box}
-  body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:20px;max-width:960px;margin-inline:auto}
+  body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:20px;max-width:1040px;margin-inline:auto}
   h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);margin-bottom:16px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
   .card{background:var(--card);border-radius:14px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
   .card h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
   .pill{font-size:12px;padding:2px 10px;border-radius:99px;background:#94a3b833;color:var(--mut)}
@@ -21,59 +21,79 @@
   button.ghost{background:#94a3b833;color:var(--tx)}
   .relays{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
   .relays button{padding:12px}.relays button.active{background:var(--ok)}
+  .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  #events{font:13px ui-monospace,monospace;max-height:260px;overflow:auto;margin:0;padding:0;list-style:none}
+  #events li{padding:3px 0;border-bottom:1px solid #94a3b822}#events b{color:var(--mut);font-weight:400;margin-right:8px}
+  .wide{grid-column:1/-1}
 </style>
 </head>
 <body>
 <h1>Smart Desk - IoT Gateway</h1>
-<div class="sub">Gom du lieu Tasmota + Desk Node, day len CoreIOT, nhan lenh dieu khien</div>
+<div class="sub">Aggregates the Sensor Node (local MQTT) and the desk node (HTTP), bridges to CoreIOT, forwards control commands</div>
 <div class="grid">
-  <div class="card"><h2>Ket noi</h2>
-    <div class="kv"><span>MQTT cuc bo</span><b id="c_local">-</b></div>
+  <div class="card"><h2>Connections</h2>
+    <div class="kv"><span>Local MQTT (Mosquitto)</span><b id="c_local">-</b></div>
     <div class="kv"><span>CoreIOT</span><b id="c_cloud">-</b></div>
-    <div class="kv"><span>Board Tasmota</span><b id="c_tas">-</b></div>
+    <div class="kv"><span>CoreIOT mode</span><b id="c_mode">-</b></div>
+    <div class="kv"><span>Sensor Node</span><b id="c_node">-</b></div>
     <div class="kv"><span>Desk Node</span><b id="c_desk">-</b></div>
+    <div class="kv"><span>Desk node BLE link</span><b id="c_ble">-</b></div>
   </div>
-  <div class="card"><h2>Board Relay (Tasmota)</h2>
-    <div class="kv"><span>Nhiet do</span><b id="t_temp">-</b></div>
-    <div class="kv"><span>Do am</span><b id="t_hum">-</b></div>
+  <div class="card"><h2>Sensor Node - virtual relays <span class="pill" id="n_seen">-</span></h2>
+    <div class="kv"><span>Temperature / Humidity</span><b id="n_th">-</b></div>
+    <div class="kv"><span>Light / Distance / Motion</span><b id="n_ldm">-</b></div>
     <div class="relays" id="relays"></div>
+    <div class="row"><button class="ghost" onclick="relay('all',false)">All off</button></div>
   </div>
-  <div class="card"><h2>Desk Node (YoloUNO)</h2>
-    <div class="kv"><span>Nhiet do / Do am</span><b id="d_th">-</b></div>
-    <div class="kv"><span>Anh sang</span><b id="d_light">-</b></div>
-    <div class="kv"><span>Khoang cach</span><b id="d_dist">-</b></div>
-    <div class="kv"><span>Tu the</span><b id="d_post">-</b></div>
-    <div class="kv"><span>Thoi gian ngoi</span><b id="d_sit">-</b></div>
-    <div class="kv"><span>Quat</span><b id="d_fan">-</b></div>
-    <div style="display:flex;gap:8px;margin-top:10px">
-      <button onclick="desk('fan',1)">Bat quat</button>
-      <button class="ghost" onclick="desk('fan',0)">Tat quat</button>
-      <button class="ghost" onclick="desk('reset')">Reset ngoi</button>
+  <div class="card"><h2>Desk Node</h2>
+    <div class="kv"><span>Temperature / Humidity</span><b id="d_th">-</b></div>
+    <div class="kv"><span>Light</span><b id="d_light">-</b></div>
+    <div class="kv"><span>Distance</span><b id="d_dist">-</b></div>
+    <div class="kv"><span>Posture</span><b id="d_post">-</b></div>
+    <div class="kv"><span>Sitting time</span><b id="d_sit">-</b></div>
+    <div class="kv"><span>Fan</span><b id="d_fan">-</b></div>
+    <div class="row">
+      <button onclick="desk('fan',1)">Fan on</button>
+      <button class="ghost" onclick="desk('fan',0)">Fan off</button>
+      <button class="ghost" onclick="desk('reset')">Reset sitting timer</button>
+      <button class="ghost" onclick="desk('ble_relay',1,1)" title="desk node -> BLE -> Sensor Node">Lamp on via BLE</button>
+      <button class="ghost" onclick="desk('ble_relay',0,1)">Lamp off via BLE</button>
     </div>
   </div>
+  <div class="card wide"><h2>Gateway event log</h2><ul id="events"></ul></div>
 </div>
 <script>
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pill = (el, ok, a='ONLINE', b='OFFLINE') => { el.textContent = ok ? a : b; el.className = 'pill ' + (ok ? 'on' : 'off'); };
-async function relay(ch, st){ await fetch('/api/relay',{method:'POST',body:JSON.stringify({channel:ch,state:st})}); setTimeout(load,400); }
-async function desk(cmd, value){ await fetch('/api/desk',{method:'POST',body:JSON.stringify({cmd,value})}); setTimeout(load,500); }
+const v = (x, unit='') => (x === null || x === undefined) ? '-' : x + unit;
+const post = (url, body) => fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+async function relay(ch, st){ await post('/api/relay', {channel:ch, state:st}); setTimeout(load, 400); }
+async function desk(cmd, value, channel){ await post('/api/desk', {cmd, value, channel}); setTimeout(load, 600); }
+const NAMES = {1:'Lamp (LED)', 2:'Fan pin', 3:'RGB light', 4:'Virtual'};
 async function load(){
   try{
     const s = await (await fetch('/api/state')).json();
-    pill($('c_local'), s.local_mqtt.connected, 'OK', 'MAT'); pill($('c_cloud'), s.cloud.connected, 'OK', 'MAT');
-    pill($('c_tas'), s.tasmota.online); pill($('c_desk'), s.desk.online);
-    $('t_temp').textContent = s.tasmota.temperature ?? '-'; $('t_hum').textContent = s.tasmota.humidity ?? '-';
-    $('relays').innerHTML = ['1','2','3','4'].map(ch => {
-      const on = s.tasmota.relays[ch];
-      return `<button class="${on?'active':'ghost'}" onclick="relay(${ch},${!on})">Relay ${ch}: ${on===null?'?':(on?'ON':'OFF')}</button>`;
+    const a = s.actuator, d = s.desk.data || {};
+    pill($('c_local'), s.local_mqtt.connected, 'OK', 'DOWN'); pill($('c_cloud'), s.cloud.connected, 'OK', 'DOWN');
+    $('c_mode').textContent = s.cloud.mode === 'gateway' ? `gateway API (sub-device ${s.cloud.device})` : `device (${s.cloud.device})`;
+    pill($('c_node'), a.online); pill($('c_desk'), s.desk.online);
+    if (s.desk.online && d.ble_link !== undefined) pill($('c_ble'), d.ble_link, 'CONNECTED', 'DOWN');
+    else { $('c_ble').textContent = '-'; $('c_ble').className = 'pill'; }
+    $('n_seen').textContent = a.last_seen ? 'seen ' + a.last_seen : 'never seen';
+    $('n_th').textContent = `${v(a.temperature,' C')} / ${v(a.humidity,' %')}`;
+    $('n_ldm').textContent = `${v(a.light,' %')} / ${v(a.distance,' cm')} / ${a.motion === null ? '-' : (a.motion ? 'yes' : 'no')}`;
+    $('relays').innerHTML = Object.keys(a.relays).map(ch => {
+      const on = a.relays[ch];
+      return `<button class="${on ? 'active' : 'ghost'}" onclick="relay(${ch},${!on})">R${ch} ${NAMES[ch] || ''}: ${on === null ? '?' : (on ? 'ON' : 'OFF')}</button>`;
     }).join('');
-    const d = s.desk.data || {};
-    $('d_th').textContent = `${d.temperature ?? '-'} C / ${d.humidity ?? '-'} %`;
-    $('d_light').textContent = (d.light ?? '-') + ' %';
-    $('d_dist').textContent = (d.distance ?? '-') + ' cm';
-    $('d_post').textContent = d.posture ?? '-';
-    $('d_sit').textContent = d.sit_minutes !== undefined ? `${d.sit_minutes}/${d.pomodoro_min} phut` : '-';
-    $('d_fan').textContent = d.fan === undefined ? '-' : (d.fan ? 'BAT' : 'TAT');
+    $('d_th').textContent = `${v(d.temperature,' C')} / ${v(d.humidity,' %')}`;
+    $('d_light').textContent = v(d.light, ' %');
+    $('d_dist').textContent = v(d.distance, ' cm');
+    $('d_post').textContent = v(d.posture);
+    $('d_sit').textContent = d.sit_minutes !== undefined ? `${d.sit_minutes}/${d.pomodoro_min} min` : '-';
+    $('d_fan').textContent = d.fan === undefined ? '-' : (d.fan ? 'ON' : 'OFF');
+    $('events').innerHTML = s.events.map(e => `<li><b>${esc(e.time)}</b>${esc(e.text)}</li>`).join('');
   }catch(e){}
 }
 load(); setInterval(load, 2000);

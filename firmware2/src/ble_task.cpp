@@ -6,8 +6,10 @@
 #include <BLERemoteCharacteristic.h>
 #include <BLERemoteService.h>
 #include <BLEUtils.h>
+#include <esp_arduino_version.h>
 #include <math.h>
 #include <string>
+#include <utility>
 #include <string.h>
 #include "global.h"
 #include "tasks.h"
@@ -17,9 +19,7 @@ static constexpr uint32_t BLE_SCAN_SECONDS = 4;
 
 struct BleLine {
   char text[BLE_LINE_SIZE];
-#ifdef USE_EDGE_IMPULSE
   uint32_t received_ms;
-#endif
 };
 
 static QueueHandle_t ble_line_queue = nullptr;
@@ -29,10 +29,17 @@ static size_t line_fragment_size = 0;
 static bool dropping_oversized_line = false;
 static uint32_t dropped_line_count = 0;
 static uint32_t oversized_line_count = 0;
+static bool have_seq = false;
+static uint32_t last_seq = 0, rx_count = 0, lost_count = 0;
 
-static std::string peer_address;
+// Arduino-ESP32 core 2.x uses std::string / esp_ble_addr_type_t, core 3.x uses String / uint8_t:
+// take the types from the library so this file builds with both.
+using BleAddressString = decltype(std::declval<BLEAdvertisedDevice&>().getAddress().toString());
+using BleAddressType = decltype(std::declval<BLEAdvertisedDevice&>().getAddressType());
+static BleAddressString peer_address;
 static bool peer_found = false;
-static esp_ble_addr_type_t peer_address_type = BLE_ADDR_TYPE_PUBLIC;
+static BleAddressType peer_address_type{};
+static BLERemoteCharacteristic* command_characteristic = nullptr;   // nullptr = peer has no command characteristic
 
 static void record_dropped_line(bool oversized) {
   portENTER_CRITICAL(&line_mux);
@@ -94,9 +101,7 @@ static void on_sensor_notification(
 
     if (oversized) record_dropped_line(true);
     if (has_completed_line) {
-#ifdef USE_EDGE_IMPULSE
       completed.received_ms = millis();
-#endif
       if (xQueueSend(ble_line_queue, &completed, 0) != pdTRUE)
         record_dropped_line(false);
     }
@@ -170,21 +175,43 @@ static void process_sensor_line(const BleLine& line) {
     return;
   }
 
+  // Older sensor firmware may omit the Sensor Node's virtual relay bitmask.
+  int16_t relays = -1;
+  JsonVariantConst relays_value = object["relays"];
+  if (!relays_value.isUnbound() && !relays_value.isNull()) {
+    if (!relays_value.is<int>() || relays_value.as<int>() < 0 ||
+        relays_value.as<int>() >= (1 << BLE_REMOTE_RELAYS)) {
+      LOGF("[BLE] ignored sensor message with invalid relays field\n");
+      return;
+    }
+    relays = static_cast<int16_t>(relays_value.as<int>());
+  }
+
   const bool distance_in_range = has_distance && distance >= 0.0f && distance <= MAX_DIST_CM;
   const float ai_distance = distance_in_range ? distance : MAX_DIST_CM;
   STATE_LOCK();
   g_state.distance = distance_in_range ? distance : -1.0f;
   g_state.motion = motion;
-  if (has_temperature) g_state.temperature = temperature;
-  if (has_humidity) g_state.humidity = humidity;
-  if (has_light) g_state.light = static_cast<int>(lroundf(light));
+  g_state.temperature = has_temperature ? temperature : NAN;
+  g_state.humidity = has_humidity ? humidity : NAN;
+  g_state.light = has_light ? static_cast<int>(lroundf(light)) : -1;
+  g_state.remote_relays = relays;
   STATE_UNLOCK();
 
-  AiSample sample{ ai_distance, static_cast<uint8_t>(motion ? 1 : 0)
-#ifdef USE_EDGE_IMPULSE
-                   , object["seq"].as<uint32_t>(), line.received_ms
-#endif
-  };
+  const uint32_t seq = object["seq"].as<uint32_t>();
+  if (have_seq) {
+    if (seq > last_seq) lost_count += seq - last_seq - 1;
+    else if (seq == last_seq) return;
+    else rx_count = lost_count = 0;
+  }
+  have_seq = true;
+  last_seq = seq;
+  if (++rx_count % 25 == 1) {
+    LOGF("[BLE] seq=%lu rx=%lu lost=%lu dist=%.1f motion=%d\n",
+         static_cast<unsigned long>(seq), static_cast<unsigned long>(rx_count),
+         static_cast<unsigned long>(lost_count), distance_in_range ? distance : -1.0f, motion ? 1 : 0);
+  }
+  AiSample sample{ai_distance, static_cast<uint8_t>(motion ? 1 : 0), seq, line.received_ms};
   if (xQueueSend(g_sample_queue, &sample, 0) != pdTRUE)
     LOGF("[BLE] AI sample queue full; dropping sample\n");
 }
@@ -245,9 +272,26 @@ void ble_task(void* pv) {
 
   for (;;) {
     if (!client->isConnected()) {
+      STATE_LOCK();
+      g_state.ble_ok = false;
+      g_state.remote_relays = -1;
+      g_state.distance = -1.0f;
+      g_state.motion = false;
+      g_state.temperature = NAN;
+      g_state.humidity = NAN;
+      g_state.light = -1;
+      g_state.present = false;
+      g_state.posture = POSTURE_UNKNOWN;
+      g_state.posture_conf = 0;
+      STATE_UNLOCK();
+      have_seq = false;
+      rx_count = lost_count = 0;
+      xQueueReset(g_sample_queue);
+      command_characteristic = nullptr;
+      xQueueReset(g_ble_cmd_queue);   // drop commands issued while the link was down
       reset_line_assembler();
       xQueueReset(ble_line_queue);
-      peer_address.clear();
+      peer_address = BleAddressString();
       peer_found = false;
       scanner->clearResults();
       LOGF("[BLE] scanning for %s\n", BLE_SENSOR_NAME);
@@ -277,10 +321,40 @@ void ble_task(void* pv) {
       }
       notify_characteristic->registerForNotify(on_sensor_notification);
       LOGF("[BLE] subscribed to sensor notifications\n");
+
+      BLERemoteCharacteristic* command = service->getCharacteristic(BLEUUID(BLE_SENSOR_COMMAND_UUID));
+      if (command && (command->canWrite() || command->canWriteNoResponse())) {
+        command_characteristic = command;
+        LOGF("[BLE] relay command characteristic found\n");
+      } else {
+        LOGF("[BLE] sensor has no relay command characteristic (old firmware?)\n");
+      }
+      STATE_LOCK();
+      g_state.ble_ok = true;
+      STATE_UNLOCK();
+    }
+
+    BleCommand command;
+    while (xQueueReceive(g_ble_cmd_queue, &command, 0) == pdTRUE) {
+      if (!command_characteristic) {
+        LOGF("[BLE] dropped command %s: no command characteristic\n", command.text);
+        continue;
+      }
+      const bool with_response = command_characteristic->canWrite();
+      auto* data = reinterpret_cast<uint8_t*>(command.text);
+      const size_t length = strlen(command.text);
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+      const bool sent = command_characteristic->writeValue(
+          data, length, with_response);
+      LOGF("[BLE] command %s %s\n", command.text, sent ? "sent" : "FAILED");
+#else
+      command_characteristic->writeValue(data, length, with_response);
+      LOGF("[BLE] requested write for command %s\n", command.text);
+#endif
     }
 
     BleLine line;
-    if (xQueueReceive(ble_line_queue, &line, pdMS_TO_TICKS(250)) == pdTRUE)
+    if (xQueueReceive(ble_line_queue, &line, pdMS_TO_TICKS(50)) == pdTRUE)
       process_sensor_line(line);
 
     uint32_t dropped = 0;

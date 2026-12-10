@@ -8,10 +8,15 @@ void setup() {
   delay(300);
   LOGF("\n=== Smart Desk %s (%s) ===\n", FW_TITLE, FW_VERSION);
 
-  global_init();
-  Wire.begin(I2C_SDA, I2C_SCL);   // giong code mau
+  LOGF("[BOOT] flash=%u MB, sketch=%u B, next OTA slot=%u B, free heap=%u B\n",
+       static_cast<unsigned>(ESP.getFlashChipSize() / (1024 * 1024)),
+       static_cast<unsigned>(ESP.getSketchSize()), static_cast<unsigned>(ESP.getFreeSketchSpace()),
+       static_cast<unsigned>(ESP.getFreeHeap()));
 
-  //                  ham           ten         stack  param prio handle
+  global_init();
+  Wire.begin(I2C_SDA, I2C_SCL);   // Same I2C pins as the sample
+
+  //                  function      name        stack  arg   prio handle
 #ifdef DATA_COLLECT_MODE
   xTaskCreate(sensors_task,   "sensors",   4096,  NULL, 3, NULL);
 #else
