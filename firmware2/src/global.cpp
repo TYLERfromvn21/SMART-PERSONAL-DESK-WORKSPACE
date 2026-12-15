@@ -4,6 +4,7 @@ DeskState g_state;
 SemaphoreHandle_t g_state_mutex = nullptr;
 SemaphoreHandle_t g_i2c_mutex = nullptr;
 QueueHandle_t g_sample_queue = nullptr;
+QueueHandle_t g_ble_cmd_queue = nullptr;
 
 const char* posture_name(Posture p) {
   switch (p) {
@@ -18,6 +19,7 @@ void global_init() {
   g_state_mutex = xSemaphoreCreateMutex();
   g_i2c_mutex = xSemaphoreCreateMutex();
   g_sample_queue = xQueueCreate(32, sizeof(AiSample));
+  g_ble_cmd_queue = xQueueCreate(8, sizeof(BleCommand));
   g_state = DeskState();
 }
 
@@ -47,4 +49,12 @@ void state_to_json(const DeskState& s, JsonDocument& doc) {
   doc["rgb_auto"] = s.rgb_auto;
   doc["rssi"] = s.rssi;
   doc["uptime"] = s.uptime_s;
+  doc["ble_link"] = s.ble_ok;
+  if (s.remote_relays >= 0) {
+    for (int i = 0; i < BLE_REMOTE_RELAYS; i++) {
+      char key[8];
+      snprintf(key, sizeof(key), "relay%d", i + 1);
+      doc[key] = (s.remote_relays & (1 << i)) != 0;
+    }
+  }
 }

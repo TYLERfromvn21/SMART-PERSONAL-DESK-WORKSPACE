@@ -1,10 +1,12 @@
 #pragma once
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
-// OTA qua CoreIOT/ThingsBoard (T14): firmware duoc tai theo tung chunk qua MQTT
-void ota_on_boot(PubSubClient& m);                                  // bao cao phien ban hien tai
-void ota_on_attributes(PubSubClient& m, JsonObjectConst shared);    // nhan fw_title/fw_version/fw_size...
+// CoreIOT/ThingsBoard OTA (T14) receives firmware chunks over MQTT.
+void ota_on_boot(PubSubClient& m);                                  // Report the current version.
+void ota_on_attributes(PubSubClient& m, JsonObjectConst shared);    // Read fw_title, fw_version, fw_size, and related attributes.
 void ota_on_chunk(PubSubClient& m, const char* topic, const uint8_t* data, unsigned len);
-void ota_tick(PubSubClient& m);                                     // kiem tra timeout
+void ota_tick(PubSubClient& m);                                     // Check for a timeout.
 bool ota_active();
 void ota_reset();
+void ota_measure_restore();
+void ota_measure_boot();

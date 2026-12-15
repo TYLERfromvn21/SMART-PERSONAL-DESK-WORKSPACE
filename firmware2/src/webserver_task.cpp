@@ -1,4 +1,4 @@
-// Web server tren thiet bi (T07): hien thi + dieu khien cuc bo, khong can Internet
+// On-device web server (T07) for monitoring and control over the local network.
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
@@ -30,7 +30,9 @@ void webserver_task(void* pv) {
 
   server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", INDEX_HTML); });
   server.on("/api/state", HTTP_GET, []() {
-    JsonDocument d; state_to_json(state_snapshot(), d);
+    const DeskState state = state_snapshot();
+    JsonDocument d; state_to_json(state, d);
+    if (state.sample_id[0]) d["sample_id"] = state.sample_id;
     d["ip"] = WiFi.localIP().toString(); d["fw"] = FW_VERSION;
     send_json(d);
   });
@@ -58,6 +60,15 @@ void webserver_task(void* pv) {
   server.on("/api/msg", HTTP_GET, []() {
     if (!server.hasArg("text")) return bad("text required");
     ctrl_show_message(server.arg("text").c_str(), 10); ok();
+  });
+  server.on("/api/reset", HTTP_GET, []() { ctrl_reset_pomodoro(); ok(); });
+  server.on("/api/relay", HTTP_GET, []() {   // Sensor Node virtual relays over BLE: /api/relay?ch=1&on=1 (ch=all)
+    if (!server.hasArg("ch") || !server.hasArg("on")) return bad("ch and on required");
+    const bool on = server.arg("on") == "1";
+    const bool sent = server.arg("ch") == "all" ? ctrl_set_all_remote_relays(on)
+                                                : ctrl_set_remote_relay(server.arg("ch").toInt(), on);
+    if (!sent) return bad("BLE link down or bad channel");
+    ok();
   });
   server.onNotFound([]() { server.send(404, "text/plain", "not found"); });
   server.begin();

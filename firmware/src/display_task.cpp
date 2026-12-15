@@ -1,4 +1,4 @@
-// LCD 1602 I2C (dung thu vien LiquidCrystal_I2C trong code mau)
+// I2C LCD 1602 (LiquidCrystal_I2C library from the sample)
 #include <Wire.h>
 #include "LiquidCrystal_I2C.h"
 #include "global.h"
@@ -6,7 +6,7 @@
 
 static LiquidCrystal_I2C lcd(LCD_ADDR, 16, 2);
 
-// Ghi 1 dong, tu dong chen khoang trang -> khong can lcd.clear() (tranh nhap nhay)
+// Pad each line with spaces to avoid flicker from clearing the display.
 static void put(int row, const char* txt) {
   char b[17];
   snprintf(b, sizeof(b), "%-16.16s", txt);
@@ -25,26 +25,26 @@ void display_task(void* pv) {
     char l0[40], l1[40];
     l0[0] = l1[0] = 0;
 
-    if (s.lcd_msg[0] && millis() < s.lcd_msg_until_ms) {            // thong diep tu cloud/web
+    if (s.lcd_msg[0] && millis() < s.lcd_msg_until_ms) {            // Message from the cloud or local web page
       snprintf(l0, sizeof(l0), "%.16s", s.lcd_msg);
       if (strlen(s.lcd_msg) > 16) snprintf(l1, sizeof(l1), "%.16s", s.lcd_msg + 16);
     } else if (s.break_alert) {
-      snprintf(l0, sizeof(l0), "NGHI GIAI LAO!");
-      snprintf(l1, sizeof(l1), "Di bo 5 phut");
+      snprintf(l0, sizeof(l0), "TAKE A BREAK!");
+      snprintf(l1, sizeof(l1), "Walk for 5 min");
     } else if (s.posture == POSTURE_TOO_CLOSE) {
-      snprintf(l0, sizeof(l0), "NGOI QUA GAN!");
-      snprintf(l1, sizeof(l1), "Lui ra %d cm", (int)TOO_CLOSE_CM);
+      snprintf(l0, sizeof(l0), "TOO CLOSE!");
+      snprintf(l1, sizeof(l1), "Move back %d cm", (int)TOO_CLOSE_CM);
     } else {
       switch ((millis() / 3000) % 3) {
         case 0:
           if (isnan(s.temperature)) snprintf(l0, sizeof(l0), "T:-- H:--");
           else snprintf(l0, sizeof(l0), "T:%.1fC H:%.0f%%", s.temperature, s.humidity);
-          snprintf(l1, sizeof(l1), "Sang:%d%% D:%dcm", s.light, (int)s.distance);
+          snprintf(l1, sizeof(l1), "L:%d%% D:%dcm", s.light, (int)s.distance);
           break;
         case 1:
-          snprintf(l0, sizeof(l0), "Ngoi %02lu:%02lu/%02u:00",
+          snprintf(l0, sizeof(l0), "Sit %02lu:%02lu/%02u:00",
                    (unsigned long)(s.sit_seconds / 60), (unsigned long)(s.sit_seconds % 60), s.pomodoro_min);
-          snprintf(l1, sizeof(l1), "Tu the: %s", posture_name(s.posture));
+          snprintf(l1, sizeof(l1), "Pose: %s", posture_name(s.posture));
           break;
         default:
           snprintf(l0, sizeof(l0), "WiFi:%s Cloud:%s", s.wifi_ok ? "OK" : "--", s.cloud_ok ? "OK" : "--");

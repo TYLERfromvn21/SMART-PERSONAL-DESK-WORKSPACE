@@ -1,4 +1,4 @@
-// Doc cam bien: DHT20 (I2C, tu code mau), anh sang (analog), sieu am (HC-SR04 kieu Ohstem), PIR
+// Read the DHT20 (I2C), analog light sensor, ultrasonic sensor (OhStem HC-SR04 style), and PIR.
 #include <Wire.h>
 #include "DHT20.h"
 #include "global.h"
@@ -16,7 +16,7 @@ static float ultra_once() {
   return (cm > MAX_DIST_CM) ? -1 : cm;
 }
 
-// Trung vi cua 3 lan do de loc nhieu
+// Use the median of three readings to reduce noise.
 static float ultra_median() {
   float v[3];
   for (int i = 0; i < 3; i++) { v[i] = ultra_once(); vTaskDelay(pdMS_TO_TICKS(8)); }
@@ -35,19 +35,19 @@ void sensors_task(void* pv) {
   I2C_LOCK();
   bool ok = dht20.begin();
   I2C_UNLOCK();
-  LOGF("[SENSOR] DHT20 %s\n", ok ? "OK" : "NOT FOUND (kiem tra day I2C)");
+  LOGF("[SENSOR] DHT20 %s\n", ok ? "OK" : "NOT FOUND (check I2C wiring)");
 
   uint32_t n = 0;
   TickType_t last = xTaskGetTickCount();
   for (;;) {
-    // ---- nhanh (5 Hz): sieu am + PIR ----
+    // ---- Fast (5 Hz): ultrasonic sensor and PIR ----
     float d = ultra_median();
     uint8_t pir = digitalRead(PIR_PIN) ? 1 : 0;
 
-    AiSample s{ d < 0 ? MAX_DIST_CM : d, pir };
+    AiSample s{d < 0 ? MAX_DIST_CM : d, pir, n, millis()};
     xQueueSend(g_sample_queue, &s, 0);
 #ifdef DATA_COLLECT_MODE
-    Serial.printf("%.1f,%d\n", s.dist, s.motion);   // Edge Impulse data forwarder doc dong nay
+    Serial.printf("%.1f,%d\n", s.dist, s.motion);   // Read by the Edge Impulse data forwarder.
 #endif
 
     STATE_LOCK();
@@ -55,7 +55,7 @@ void sensors_task(void* pv) {
     g_state.motion = pir;
     STATE_UNLOCK();
 
-    // ---- cham (moi 2 giay): DHT20 + anh sang ----
+    // ---- Slow (every 2 s): DHT20 and light sensor ----
     if (n % 10 == 0) {
       I2C_LOCK();
       int rc = dht20.read();            // DHT20_OK = 0

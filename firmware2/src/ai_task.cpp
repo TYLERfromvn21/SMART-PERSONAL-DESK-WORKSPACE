@@ -1,6 +1,7 @@
-// Desk posture classification. yolo_uno_ei runs the exported Edge Impulse model.
+// Desk posture classification from a window of sensor samples.
 #include "global.h"
 #include "tasks.h"
+#include <esp_timer.h>
 
 #ifdef USE_EDGE_IMPULSE
   #include EI_HEADER
@@ -11,6 +12,11 @@
   static_assert(EI_CLASSIFIER_INTERVAL_MS == SAMPLE_PERIOD_MS, "Expected a 200 ms sample interval");
   static_assert(EI_CLASSIFIER_LABEL_COUNT == 3, "Expected three posture classes");
   static float ei_buf[EI_CLASSIFIER_DSP_INPUT_FRAME_SIZE];
+#elif defined(USE_TINYML)
+  #include "posture_model.h"
+  #define WIN AI_WINDOW
+  static_assert(WIN == posture_model::kWindowSamples && SAMPLE_PERIOD_MS == 200 && AI_STRIDE == 5,
+                "The built-in model expects a 20-sample window at 5 Hz with a 5-sample stride");
 #else
   #define WIN AI_WINDOW
 #endif
@@ -21,7 +27,7 @@ static uint8_t win_m[WIN];
 struct Result { Posture p; float conf; };
 
 #ifdef USE_EDGE_IMPULSE
-static Result classify(const float* d, const uint8_t* m, uint32_t span_ms) {
+static Result classify(const float* d, const uint8_t* m) {
   for (int i = 0; i < WIN; i++) {
     ei_buf[i * 2] = d[i];
     ei_buf[i * 2 + 1] = m[i];
@@ -34,9 +40,7 @@ static Result classify(const float* d, const uint8_t* m, uint32_t span_ms) {
   }
 
   ei_impulse_result_t r{};
-  const uint32_t started_ms = millis();
   const EI_IMPULSE_ERROR error = run_classifier(&signal, &r, false);
-  const uint32_t elapsed_ms = millis() - started_ms;
   if (error != EI_IMPULSE_OK) {
     LOGF("[AI] Edge Impulse error=%d\n", static_cast<int>(error));
     return { POSTURE_UNKNOWN, 0 };
@@ -58,10 +62,17 @@ static Result classify(const float* d, const uint8_t* m, uint32_t span_ms) {
     labels |= bit;
     if (entry.value > best.conf) best = { p, entry.value };
   }
-  LOGF("[AI] posture=%s, confidence=%.3f, inference_ms=%lu, ble_span_ms=%lu\n",
-       posture_name(best.p), best.conf, static_cast<unsigned long>(elapsed_ms),
-       static_cast<unsigned long>(span_ms));
   return best;
+}
+#elif defined(USE_TINYML)
+static Result classify(const float (&d)[WIN], const uint8_t (&m)[WIN]) {
+  const auto prediction = posture_model::predict(d, m);
+  switch (prediction.label) {
+    case posture_model::Label::Good: return {POSTURE_GOOD, prediction.confidence};
+    case posture_model::Label::TooClose: return {POSTURE_TOO_CLOSE, prediction.confidence};
+    case posture_model::Label::Absent: return {POSTURE_ABSENT, prediction.confidence};
+  }
+  return {POSTURE_UNKNOWN, 0};
 }
 #else
 static Result classify(const float* d, const uint8_t* m) {
@@ -89,15 +100,27 @@ void ai_task(void* pv) {
     return;
   }
   LOGF("[AI] Edge Impulse mode: 20 samples, 200 ms interval, 5-sample stride\n");
-  static uint32_t received_ms[WIN];
-  AiSample previous{};
+#elif defined(USE_TINYML)
+  LOGF("[AI] TinyML mode (training=%s): 20 samples, 200 ms interval, 5-sample stride\n",
+       posture_model::training_source());
 #else
   LOGF("[AI] Rule-based development mode\n");
+#endif
+#if defined(USE_EDGE_IMPULSE) || defined(USE_TINYML)
+  static uint32_t received_ms[WIN];
+  AiSample previous{};
+  const uint32_t ai_session = esp_random();
+  uint32_t inference_count = 0;
+#ifdef USE_EDGE_IMPULSE
+  const char* model_source = "edge_impulse";
+#else
+  const char* model_source = posture_model::training_source();
+#endif
 #endif
 
   for (;;) {
     if (xQueueReceive(g_sample_queue, &s, portMAX_DELAY) != pdTRUE) continue;
-#ifdef USE_EDGE_IMPULSE
+#if defined(USE_EDGE_IMPULSE) || defined(USE_TINYML)
     const uint32_t interval_ms = s.received_ms - previous.received_ms;
     if (count && (s.seq != previous.seq + 1u ||
                   interval_ms < SAMPLE_PERIOD_MS / 2 || interval_ms > SAMPLE_PERIOD_MS * 3 / 2)) {
@@ -122,22 +145,41 @@ void ai_task(void* pv) {
       od[i] = win_d[idx];
       om[i] = win_m[idx];
     }
-#ifdef USE_EDGE_IMPULSE
-    Result r = classify(od, om, s.received_ms - received_ms[head]);
+#if defined(USE_EDGE_IMPULSE) || defined(USE_TINYML)
+    const uint32_t started_us = micros();
+#endif
+    const Result r = classify(od, om);
+#if defined(USE_EDGE_IMPULSE) || defined(USE_TINYML)
+    const uint32_t elapsed_us = micros() - started_us;
+    LOGF("[MEASURE] {\"event_type\":\"ai_prediction\",\"ai_session\":\"%08lx\","
+         "\"inference_count\":%lu,\"seq\":%lu,\"timestamp\":%lld,\"unit\":\"us\","
+         "\"prediction\":\"%s\",\"inference_us\":%lu,\"window_ms\":%lu,\"stride\":%u,"
+         "\"model_source\":\"%s\"}\n",
+         static_cast<unsigned long>(ai_session), static_cast<unsigned long>(++inference_count),
+         static_cast<unsigned long>(s.seq), static_cast<long long>(esp_timer_get_time()),
+         posture_name(r.p), static_cast<unsigned long>(elapsed_us),
+         static_cast<unsigned long>(s.received_ms - received_ms[head]), static_cast<unsigned>(AI_STRIDE),
+         model_source);
     if (r.p == POSTURE_UNKNOWN) {
       pending = POSTURE_UNKNOWN;
       pendingCnt = 0;
       continue;
     }
-#else
-    Result r = classify(od, om);
+    LOGF("[AI] posture=%s, confidence=%.3f, inference_ms=%.3f, ble_span_ms=%lu\n",
+         posture_name(r.p), r.conf, elapsed_us / 1000.0,
+         static_cast<unsigned long>(s.received_ms - received_ms[head]));
 #endif
 
     // Require two matching results before changing an established posture.
     if (r.p != pending) { pending = r.p; pendingCnt = 1; }
     else if (pendingCnt < 2) pendingCnt++;
     STATE_LOCK();
-    if (pendingCnt >= 2 || g_state.posture == POSTURE_UNKNOWN) {
+#ifdef DATA_COLLECT_MODE
+    const bool source_ready = true;
+#else
+    const bool source_ready = g_state.ble_ok;
+#endif
+    if (source_ready && (pendingCnt >= 2 || g_state.posture == POSTURE_UNKNOWN)) {
       g_state.posture = r.p;
       g_state.posture_conf = r.conf;
       g_state.present = (r.p == POSTURE_GOOD || r.p == POSTURE_TOO_CLOSE);

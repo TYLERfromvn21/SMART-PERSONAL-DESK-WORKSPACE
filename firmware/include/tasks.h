@@ -1,9 +1,9 @@
 #pragma once
-// Khai bao tat ca FreeRTOS task cua firmware
-void sensors_task(void* pv);    // DHT20, anh sang, sieu am, PIR
-void ai_task(void* pv);         // TinyML / rule-based phan loai tu the ngoi
-void logic_task(void* pv);      // pomodoro, quat tu dong, uptime
+// FreeRTOS task declarations
+void sensors_task(void* pv);    // DHT20, light sensor, ultrasonic sensor, PIR
+void ai_task(void* pv);         // Posture classification (TinyML or rule-based)
+void logic_task(void* pv);      // Sitting timer, automatic fan control, uptime
 void display_task(void* pv);    // LCD 1602
-void actuator_task(void* pv);   // quat, LED RGB, LED trang thai
+void actuator_task(void* pv);   // Fan, RGB LED, and status LED
 void net_task(void* pv);        // WiFi + MQTT CoreIOT + RPC
-void webserver_task(void* pv);  // web server cuc bo (T07)
+void webserver_task(void* pv);  // Local web server (T07)

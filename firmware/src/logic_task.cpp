@@ -1,4 +1,4 @@
-// Logic cuc bo: dong ho ngoi (Pomodoro), quat tu dong (neu bat), uptime
+// Local logic for the sitting timer, automatic fan control, and uptime
 #include "global.h"
 #include "tasks.h"
 
@@ -15,7 +15,7 @@ void logic_task(void* pv) {
       g_state.break_alert = g_state.sit_seconds >= (uint32_t)g_state.pomodoro_min * 60UL;
     } else {
       absent_s++;
-      if (absent_s >= BREAK_RESET_SEC) {          // da roi ghe du lau -> coi nhu da nghi
+      if (absent_s >= BREAK_RESET_SEC) {          // Count a long absence as a break.
         g_state.sit_seconds = 0;
         g_state.break_alert = false;
       }

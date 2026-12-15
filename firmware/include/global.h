@@ -10,14 +10,14 @@
 enum Posture : uint8_t { POSTURE_UNKNOWN = 0, POSTURE_GOOD, POSTURE_TOO_CLOSE, POSTURE_ABSENT };
 const char* posture_name(Posture p);
 
-// Trang thai dung chung cua ca he thong (thay cho glob_temperature / glob_humidity cua code mau)
+// Shared system state, replacing glob_temperature and glob_humidity from the sample.
 struct DeskState {
   float    temperature = NAN;
   float    humidity    = NAN;
   int      light       = 0;        // 0..100 %
-  float    distance    = -1;       // cm, -1 = khong do duoc
+  float    distance    = -1;       // cm, -1 = measurement unavailable
   bool     motion      = false;    // PIR
-  bool     present     = false;    // co nguoi ngoi
+  bool     present     = false;    // Desk occupied
   Posture  posture     = POSTURE_UNKNOWN;
   float    posture_conf = 0;
   uint32_t sit_seconds = 0;
@@ -38,8 +38,8 @@ struct DeskState {
 struct AiSample { float dist; uint8_t motion; };
 
 extern DeskState g_state;
-extern SemaphoreHandle_t g_state_mutex;   // bao ve g_state
-extern SemaphoreHandle_t g_i2c_mutex;     // bao ve bus I2C (DHT20 + LCD)
+extern SemaphoreHandle_t g_state_mutex;   // Protects g_state
+extern SemaphoreHandle_t g_i2c_mutex;     // Protects the I2C bus (DHT20 and LCD)
 extern QueueHandle_t     g_sample_queue;  // sensors_task -> ai_task
 
 #define STATE_LOCK()   xSemaphoreTake(g_state_mutex, portMAX_DELAY)
@@ -49,4 +49,4 @@ extern QueueHandle_t     g_sample_queue;  // sensors_task -> ai_task
 
 void       global_init();
 DeskState  state_snapshot();
-void       state_to_json(const DeskState& s, JsonDocument& doc);   // dung chung cho telemetry + web API
+void       state_to_json(const DeskState& s, JsonDocument& doc);   // Used by telemetry and the web API

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Smart Desk – Bảng điều khiển sự kiện</title>
+<title>Smart Desk – Event Dashboard</title>
 <style>
   :root{--bg:#f1f5f9;--card:#ffffff;--tx:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#0d9488;
         --ok:#16a34a;--warn:#d97706;--bad:#dc2626;--info:#2563eb}
@@ -42,106 +42,131 @@
 </style>
 </head>
 <body>
-{% if mock %}<div class="banner">Đang chạy chế độ GIẢ LẬP (MOCK) – dữ liệu không phải từ thiết bị thật.</div>{% endif %}
+{% if mock %}<div class="banner">Simulation mode is active. Readings are generated for testing.</div>{% endif %}
 <header>
-  <div><h1>Smart Desk – Bảng điều khiển sự kiện</h1><small id="src">Đang kết nối…</small></div>
+  <div><h1>Smart Desk – Event Dashboard</h1><small id="src">Connecting…</small></div>
   <div class="pills">
     <span class="pill" id="p_gw">Gateway</span>
     <span class="pill" id="p_desk">Desk Node</span>
-    <span class="pill" id="p_tas">Board relay</span>
+    <span class="pill" id="p_tas">Relay board</span>
   </div>
 </header>
 
 <main>
   <section>
-    <h2>Thống kê hôm nay</h2>
+    <h2>Today's statistics</h2>
     <div class="row kpis">
-      <div class="card"><small>Thời gian ngồi</small><b id="k_sit">–</b></div>
-      <div class="card"><small>Phiên ngồi dài nhất</small><b id="k_long">–</b></div>
-      <div class="card"><small>Lần ngồi quá gần</small><b id="k_close">–</b></div>
-      <div class="card"><small>Lần nhắc nghỉ</small><b id="k_break">–</b></div>
-      <div class="card"><small>Nhiệt độ TB / Max</small><b id="k_temp">–</b></div>
-      <div class="card"><small>Tổng sự kiện</small><b id="k_ev">–</b></div>
+      <div class="card"><small>Sitting time</small><b id="k_sit">–</b></div>
+      <div class="card"><small>Longest sitting session</small><b id="k_long">–</b></div>
+      <div class="card"><small>Too-close events</small><b id="k_close">–</b></div>
+      <div class="card"><small>Break reminders</small><b id="k_break">–</b></div>
+      <div class="card"><small>Avg / max temperature</small><b id="k_temp">–</b></div>
+      <div class="card"><small>Total events</small><b id="k_ev">–</b></div>
     </div>
   </section>
 
   <section>
-    <h2>Trạng thái hiện tại</h2>
+    <h2>Current status</h2>
     <div class="row live">
-      <div class="card"><small>Tư thế</small><b class="sm" id="l_post">–</b></div>
-      <div class="card"><small>Thời gian ngồi / giới hạn</small><b class="sm" id="l_sit">–</b></div>
-      <div class="card"><small>Nhiệt độ</small><b class="sm" id="l_temp">–</b></div>
-      <div class="card"><small>Độ ẩm</small><b class="sm" id="l_hum">–</b></div>
-      <div class="card"><small>Ánh sáng</small><b class="sm" id="l_light">–</b></div>
-      <div class="card"><small>Khoảng cách</small><b class="sm" id="l_dist">–</b></div>
+      <div class="card"><small>Posture</small><b class="sm" id="l_post">–</b></div>
+      <div class="card"><small>Sitting time / limit</small><b class="sm" id="l_sit">–</b></div>
+      <div class="card"><small>Temperature</small><b class="sm" id="l_temp">–</b></div>
+      <div class="card"><small>Humidity</small><b class="sm" id="l_hum">–</b></div>
+      <div class="card"><small>Light</small><b class="sm" id="l_light">–</b></div>
+      <div class="card"><small>Distance</small><b class="sm" id="l_dist">–</b></div>
     </div>
     <div class="toolbar" style="margin-top:12px">
-      <span style="color:var(--mut);font-size:13px">Điều khiển nhanh:</span>
-      <button id="b_fan" onclick="ctl({target:'desk',cmd:'fan',value:fanOn?0:1})">Quạt</button>
-      <button id="b_r1" onclick="relay(1)">Relay 1 – Đèn bàn</button>
-      <button id="b_r2" onclick="relay(2)">Relay 2 – Quạt lớn</button>
-      <button onclick="ctl({target:'desk',cmd:'reset'})">Đặt lại đồng hồ ngồi</button>
+      <span style="color:var(--mut);font-size:13px">Quick controls</span>
+      <button id="b_fan" onclick="ctl({target:'desk',cmd:'fan',value:fanOn?0:1})">Fan</button>
+      <button id="b_r1" onclick="relay(1)">Relay 1 – Desk lamp</button>
+      <button id="b_r2" onclick="relay(2)">Relay 2 – Fan</button>
+      <button id="b_r3" onclick="relay(3)">Relay 3 – RGB light</button>
+      <button id="b_r4" onclick="relay(4)">Relay 4 – Virtual</button>
+      <button onclick="ctl({target:'relay',channel:'all',state:false})">All relays off via Gateway</button>
+      <button onclick="ctl({target:'desk',cmd:'ble_relay',value:1,channel:1})">Lamp on via BLE</button>
+      <button onclick="ctl({target:'desk',cmd:'ble_relay',value:0,channel:1})">Lamp off via BLE</button>
+      <button onclick="ctl({target:'desk',cmd:'reset'})">Reset sitting timer</button>
     </div>
   </section>
 
   <section class="two">
     <div class="card">
-      <div class="toolbar"><h2 style="margin:0">Nhiệt độ · Độ ẩm · Ánh sáng</h2><span class="spacer"></span>
+      <h2>Gateway and Sensor Node</h2>
+      <div class="pills">
+        <span id="p_mqtt" class="pill">Local MQTT</span>
+        <span id="p_cloud" class="pill">CoreIOT</span>
+        <span id="p_ble" class="pill">Desk Node BLE</span>
+      </div>
+      <p id="gw_mode"></p>
+      <p id="sensor_readings"></p>
+      <small id="sensor_seen"></small>
+    </div>
+    <div class="card">
+      <h2>Gateway activity</h2>
+      <ul id="gateway_events" style="max-height:240px;overflow:auto"></ul>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="card">
+      <div class="toolbar"><h2 style="margin:0">Temperature · Humidity · Light</h2><span class="spacer"></span>
         <select id="range" onchange="loadSamples()">
-          <option value="15">15 phút</option><option value="60" selected>1 giờ</option>
-          <option value="360">6 giờ</option><option value="1440">24 giờ</option></select></div>
+          <option value="15">15 min</option><option value="60" selected>1 hour</option>
+          <option value="360">6 hours</option><option value="1440">24 hours</option></select></div>
       <div class="chartbox"><canvas id="c1"></canvas></div>
     </div>
     <div class="card">
-      <h2>Khoảng cách tới màn hình (cm)</h2>
+      <h2>Distance to the screen (cm)</h2>
       <div class="chartbox"><canvas id="c2"></canvas></div>
     </div>
   </section>
 
   <section class="card">
     <div class="toolbar">
-      <h2 style="margin:0">Nhật ký sự kiện</h2><span class="spacer"></span>
-      <select id="f_type" onchange="loadEvents()"><option value="">Tất cả loại</option></select>
+      <h2 style="margin:0">Event log</h2><span class="spacer"></span>
+      <select id="f_type" onchange="loadEvents()"><option value="">All types</option></select>
       <select id="f_sev" onchange="loadEvents()">
-        <option value="">Mọi mức độ</option><option value="info">Thông tin</option>
-        <option value="warning">Cảnh báo</option><option value="critical">Nghiêm trọng</option></select>
+        <option value="">All severities</option><option value="info">Info</option>
+        <option value="warning">Warning</option><option value="critical">Critical</option></select>
       <select id="f_hours" onchange="loadEvents()">
-        <option value="1">1 giờ qua</option><option value="24" selected>24 giờ qua</option>
-        <option value="168">7 ngày qua</option><option value="0">Tất cả</option></select>
-      <button onclick="fetch('/api/test_event',{method:'POST'}).then(loadEvents)">+ Sự kiện thử</button>
-      <a class="btn pri" href="/api/export.csv">Xuất CSV</a>
+        <option value="1">Last hour</option><option value="24" selected>Last 24 hours</option>
+        <option value="168">Last 7 days</option><option value="0">All time</option></select>
+      <button onclick="fetch('/api/test_event',{method:'POST'}).then(loadEvents)">+ Test event</button>
+      <a class="btn pri" href="/api/export.csv">Export CSV</a>
     </div>
     <div class="tablewrap">
-      <table><thead><tr><th style="width:150px">Thời gian</th><th style="width:100px">Mức độ</th><th style="width:190px">Loại</th><th>Chi tiết</th></tr></thead>
+      <table><thead><tr><th style="width:150px">Time</th><th style="width:100px">Severity</th><th style="width:190px">Type</th><th>Details</th></tr></thead>
       <tbody id="events"></tbody></table>
-      <div class="empty" id="noev" style="display:none">Chưa có sự kiện nào trong khoảng thời gian này.</div>
+      <div class="empty" id="noev" style="display:none">No events in this time range.</div>
     </div>
   </section>
 </main>
 
 <script>
 const LABEL = {
-  TOO_CLOSE:'Ngồi quá gần', POSTURE_RECOVERED:'Tư thế trở lại tốt', SIT_START:'Bắt đầu ngồi', SIT_END:'Rời chỗ ngồi',
-  BREAK_NEEDED:'Đến giờ nghỉ', BREAK_TAKEN:'Đã nghỉ giải lao', FAN_ON:'Quạt bật', FAN_OFF:'Quạt tắt',
-  HIGH_TEMP:'Nhiệt độ cao', TEMP_NORMAL:'Nhiệt độ bình thường', DARK:'Phòng tối', BRIGHT:'Phòng sáng',
-  RELAY_ON:'Relay bật', RELAY_OFF:'Relay tắt', DESK_OFFLINE:'Desk Node mất kết nối', DESK_ONLINE:'Desk Node trực tuyến',
-  TASMOTA_OFFLINE:'Board relay mất kết nối', TASMOTA_ONLINE:'Board relay trực tuyến',
-  GATEWAY_OFFLINE:'Gateway mất kết nối', GATEWAY_ONLINE:'Gateway trực tuyến', TEST:'Sự kiện thử'
+  TOO_CLOSE:'Sitting too close', POSTURE_RECOVERED:'Posture recovered', SIT_START:'Sitting session started', SIT_END:'Left the desk',
+  BREAK_NEEDED:'Break due', BREAK_TAKEN:'Break taken', FAN_ON:'Fan on', FAN_OFF:'Fan off',
+  HIGH_TEMP:'High temperature', TEMP_NORMAL:'Temperature back to normal', DARK:'Dark room', BRIGHT:'Bright room',
+  RELAY_ON:'Relay on', RELAY_OFF:'Relay off', DESK_OFFLINE:'Desk Node disconnected', DESK_ONLINE:'Desk Node online',
+  TASMOTA_OFFLINE:'Relay board disconnected', TASMOTA_ONLINE:'Relay board online',
+  GATEWAY_OFFLINE:'Gateway disconnected', GATEWAY_ONLINE:'Gateway online', TEST:'Test event'
 };
-const SEV = {info:'Thông tin', warning:'Cảnh báo', critical:'Nghiêm trọng'};
-const POST = {good:'Ngồi đúng', too_close:'Quá gần!', absent:'Vắng mặt', unknown:'–'};
+const SEV = {info:'Info', warning:'Warning', critical:'Critical'};
+const POST = {good:'Good', too_close:'Too close!', absent:'Absent', unknown:'–'};
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = (v, d=1, u='') => (v === null || v === undefined) ? '–' : Number(v).toFixed(d) + u;
-const hhmm = ts => new Date(ts*1000).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
-const full = ts => new Date(ts*1000).toLocaleString('vi-VN',{hour12:false});
+const hhmm = ts => new Date(ts*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+const full = ts => new Date(ts*1000).toLocaleString('en-GB',{hour12:false});
 let fanOn = false, relays = {};
 const j = async (u, o) => (await fetch(u, o)).json();
-const pill = (el, v, name) => { el.className = 'pill ' + (v === true ? 'on' : v === false ? 'off' : ''); el.textContent = name + (v === true ? ': OK' : v === false ? ': mất' : ': ?'); };
+const pill = (el, v, name) => { el.className = 'pill ' + (v === true ? 'on' : v === false ? 'off' : ''); el.textContent = name + (v === true ? ': OK' : v === false ? ': offline' : ': ?'); };
 
 async function ctl(body){
-  try { await j('/api/control', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); }
-  catch(e){ alert('Không gửi được lệnh (Gateway đang chạy chưa?)'); }
+  try {
+    const result = await j('/api/control', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    if (!result.ok) throw new Error('Command failed');
+  } catch(e){ alert('Could not send the command. Check the gateway connection.'); }
   setTimeout(loadLive, 800);
 }
 const relay = ch => ctl({target:'relay', channel:ch, state:!relays[String(ch)]});
@@ -149,23 +174,44 @@ const relay = ch => ctl({target:'relay', channel:ch, state:!relays[String(ch)]})
 async function loadLive(){
   try {
     const L = await j('/api/live'), s = L.snapshot || {};
-    $('src').textContent = 'Nguồn dữ liệu: ' + ({gateway:'Gateway', desk:'Desk Node (trực tiếp)', mock:'Giả lập', none:'chưa có'}[L.source] || L.source);
-    pill($('p_gw'), s.gateway_online, 'Gateway'); pill($('p_desk'), s.desk_online, 'Desk Node'); pill($('p_tas'), s.tas_online, 'Board relay');
+    $('src').textContent = 'Data source: ' + ({gateway:'Gateway', desk:'Desk Node (direct)', mock:'Simulation', none:'unavailable'}[L.source] || L.source);
+    pill($('p_gw'), s.gateway_online, 'Gateway'); pill($('p_desk'), s.desk_online, 'Desk Node'); pill($('p_tas'), s.tas_online, 'Relay board');
     const p = s.posture || 'unknown';
     $('l_post').textContent = POST[p] || p; $('l_post').className = 'sm posture-' + p;
-    $('l_sit').textContent = s.sit_minutes == null ? '–' : num(s.sit_minutes,1) + ' phút' + (s.break_alert ? ' ⚠' : '');
+    $('l_sit').textContent = s.sit_minutes == null ? '–' : num(s.sit_minutes,1) + (s.pomodoro_min == null ? '' : ' / ' + s.pomodoro_min) + ' min' + (s.break_alert ? ' ⚠' : '');
     $('l_temp').textContent = num(s.temperature,1,' °C'); $('l_hum').textContent = num(s.humidity,0,' %');
     $('l_light').textContent = num(s.light,0,' %'); $('l_dist').textContent = num(s.distance,0,' cm');
     fanOn = !!s.fan; relays = s.relays || {};
-    $('b_fan').className = fanOn ? 'on' : ''; $('b_fan').textContent = 'Quạt: ' + (fanOn ? 'BẬT' : 'TẮT');
-    $('b_r1').className = relays['1'] ? 'on' : ''; $('b_r2').className = relays['2'] ? 'on' : '';
+    $('b_fan').className = fanOn ? 'on' : ''; $('b_fan').textContent = 'Fan: ' + (fanOn ? 'ON' : 'OFF');
+    for (const ch of [1, 2, 3, 4]) {
+      const button = $('b_r' + ch);
+      const state = relays[ch];
+      button.className = state === true ? 'on' : '';
+      button.setAttribute('aria-pressed', state === true ? 'true' : 'false');
+    }
+
+    pill($('p_mqtt'), s.local_mqtt?.connected, 'Local MQTT');
+    pill($('p_cloud'), s.coreiot?.connected, 'CoreIOT');
+    pill($('p_ble'), s.ble_link, 'Desk Node BLE');
+    $('gw_mode').textContent = s.coreiot ? `CoreIOT ${s.coreiot.mode} mode · ${s.coreiot.device}` : '';
+    const sensor = s.sensor;
+    $('sensor_readings').textContent = sensor
+      ? `${num(s.tas_temp,1,' °C')} · ${num(s.tas_hum,0,' % humidity')} · ${num(sensor.light,0,' % light')} · ${num(sensor.distance,1,' cm')} · Motion: ${sensor.motion == null ? '–' : sensor.motion ? 'yes' : 'no'}`
+      : 'Sensor Node readings unavailable';
+    $('sensor_seen').textContent = sensor?.last_seen ? 'Last seen: ' + sensor.last_seen : '';
+    const activity = s.gateway_events || [];
+    $('gateway_events').replaceChildren(...(activity.length ? activity : [{text:'No gateway activity recorded.'}]).map(event => {
+      const item = document.createElement('li');
+      item.textContent = [event.time, event.text].filter(Boolean).join(' · ');
+      return item;
+    }));
   } catch(e){}
 }
 
 async function loadStats(){
   try {
     const s = await j('/api/stats');
-    $('k_sit').textContent = num(s.sit_minutes,0,' ph'); $('k_long').textContent = num(s.longest_sit_minutes,1,' ph');
+    $('k_sit').textContent = num(s.sit_minutes,0,' min'); $('k_long').textContent = num(s.longest_sit_minutes,1,' min');
     $('k_close').textContent = s.too_close; $('k_break').textContent = s.breaks;
     $('k_temp').textContent = s.avg_temp == null ? '–' : s.avg_temp + ' / ' + s.max_temp + ' °C';
     $('k_ev').textContent = s.events_total;
@@ -190,11 +236,11 @@ function mkChart(id, datasets, scales){
 let c1, c2;
 function initCharts(){
   c1 = mkChart('c1', [
-    {label:'Nhiệt độ (°C)', data:[], borderColor:'#f97316', yAxisID:'y'},
-    {label:'Độ ẩm (%)', data:[], borderColor:'#3b82f6', yAxisID:'y'},
-    {label:'Ánh sáng (%)', data:[], borderColor:'#eab308', yAxisID:'y1'}],
+    {label:'Temperature (°C)', data:[], borderColor:'#f97316', yAxisID:'y'},
+    {label:'Humidity (%)', data:[], borderColor:'#3b82f6', yAxisID:'y'},
+    {label:'Light (%)', data:[], borderColor:'#eab308', yAxisID:'y1'}],
     {x:{ticks:{maxTicksLimit:6}}, y:{position:'left'}, y1:{position:'right', min:0, max:100, grid:{drawOnChartArea:false}}});
-  c2 = mkChart('c2', [{label:'Khoảng cách (cm)', data:[], borderColor:'#14b8a6', fill:true, backgroundColor:'#14b8a622'}],
+  c2 = mkChart('c2', [{label:'Distance (cm)', data:[], borderColor:'#14b8a6', fill:true, backgroundColor:'#14b8a622'}],
     {x:{ticks:{maxTicksLimit:6}}, y:{min:0}});
 }
 async function loadSamples(){
@@ -220,7 +266,7 @@ function start(){
 }
 function loadLocalChart(){
   const s = document.createElement('script'); s.src = '/static/chart.umd.min.js'; s.onload = start;
-  s.onerror = () => { document.querySelectorAll('.chartbox').forEach(b => b.innerHTML = '<div class="empty">Không tải được Chart.js – xem README (mục chạy offline).</div>'); loadLive(); loadStats(); loadEvents(); };
+  s.onerror = () => { document.querySelectorAll('.chartbox').forEach(b => b.innerHTML = '<div class="empty">Chart.js could not load. See the README for offline setup.</div>'); loadLive(); loadStats(); loadEvents(); };
   document.head.appendChild(s);
 }
 </script>

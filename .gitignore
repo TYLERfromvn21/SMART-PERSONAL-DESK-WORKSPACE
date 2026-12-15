@@ -19,6 +19,7 @@ venv/
 *.db-shm
 
 # Generated data / archives
+measurement_runs/
 *.csv
 !tinyml/data/*.csv
 *.zip
